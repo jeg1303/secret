@@ -27,16 +27,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     .select('id, user_id, name, avatar, is_online')
     .in('id', userIds);
 
-  const userMap = Object.fromEntries((users ?? []).map((u) => [u.id, u]));
+  const userMap = Object.fromEntries((users ?? []).map((u) => [u.id as string, u]));
 
   const formatted = (requests ?? []).map((r) => ({
     _id:       r.id,
-    from:      userMap[r.from_id] ? {
-      _id:      userMap[r.from_id].id,
-      userId:   userMap[r.from_id].user_id,
-      name:     userMap[r.from_id].name,
-      avatar:   userMap[r.from_id].avatar,
-      isOnline: userMap[r.from_id].is_online,
+    from:      userMap[r.from_id as string] ? {
+      _id:      userMap[r.from_id as string].id,
+      userId:   userMap[r.from_id as string].user_id,
+      name:     userMap[r.from_id as string].name,
+      avatar:   userMap[r.from_id as string].avatar,
+      isOnline: userMap[r.from_id as string].is_online,
     } : r.from_id,
     to:        r.to_id,
     status:    r.status,

@@ -57,7 +57,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({ error: 'Failed to create account' });
   }
 
-  const token = signToken({ id: user.id, userId: user.user_id });
+  const token = signToken({ id: user.id as string, userId: user.user_id as string });
 
   return res.status(201).json({
     token,

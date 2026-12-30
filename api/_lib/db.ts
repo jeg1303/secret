@@ -1,8 +1,6 @@
 /**
  * Neon-backed database client.
- *
- * Exposes getDB() with the same .from(table).select/insert/update/delete
- * chained API the Supabase client provided. No handler needs to change.
+ * Exposes getDB() with a Supabase-compatible chained query API.
  */
 
 import postgres from 'postgres';
@@ -16,55 +14,51 @@ function getSql(): postgres.Sql {
   return _sql;
 }
 
-/**
- * Strips Supabase PostgREST join/alias syntax from a column list.
- * e.g. "*, reply_to:reply_to_id(id, content)" → "*"
- *      "id, name, profile:profiles(avatar)" → "id, name"
- */
+/** Strip Supabase join syntax: "*, reply_to:reply_to_id(id)" → "*" */
 function stripJoins(columns: string): string {
   if (columns === '*') return '*';
-  return columns
+  const parts = columns
     .split(',')
     .map((c) => c.trim())
-    .filter((c) => !c.includes('(') && !c.includes(':') || c === '*')
-    .join(', ')
-    .trim() || '*';
+    .filter((c) => c === '*' || (!c.includes('(') && !c.includes(':')));
+  return parts.length ? parts.join(', ') : '*';
 }
 
-// ── Types ─────────────────────────────────────────────────────────────────────
+// ── Result type ───────────────────────────────────────────────────────────────
 
-interface DbResult<T> {
+export interface DbResult<T> {
   data: T | null;
   error: { message: string } | null;
+  count?: number | null;
 }
 
 type WhereClause =
-  | { type: 'eq';    col: string; val: unknown }
-  | { type: 'ilike'; col: string; val: string  }
-  | { type: 'in';    col: string; vals: unknown[] }
-  | { type: 'or';    raw: string }   // raw PostgREST-style OR string
+  | { type: 'eq' | 'neq'; col: string; val: unknown }
+  | { type: 'ilike';        col: string; val: string }
+  | { type: 'in';           col: string; vals: unknown[] }
+  | { type: 'or';           raw: string };
 
 // ── Query builder ─────────────────────────────────────────────────────────────
 
-class QueryBuilder<T = Record<string, unknown>> {
+class QueryBuilder<T extends Record<string, unknown> = Record<string, unknown>> {
   private _table      = '';
   private _op: 'select' | 'insert' | 'update' | 'delete' = 'select';
   private _columns    = '*';
   private _returning  = '*';
   private _wheres: WhereClause[] = [];
-  private _insertData: Record<string, unknown> | null = null;
+  private _insertData: Record<string, unknown> | Record<string, unknown>[] | null = null;
   private _updateData: Record<string, unknown> | null = null;
   private _orderCol: string | null = null;
   private _orderAsc   = true;
   private _limitVal: number | null = null;
   private _rangeFrom: number | null = null;
   private _rangeTo:   number | null = null;
-  private _single     = false;
+  private _single      = false;
   private _maybeSingle = false;
 
   constructor(table: string) { this._table = table; }
 
-  // ── operation setters ──────────────────────────────────────────────────────
+  // ── operations ─────────────────────────────────────────────────────────────
 
   select(columns = '*', _opts?: unknown): this {
     if (this._op === 'insert' || this._op === 'update') {
@@ -76,7 +70,7 @@ class QueryBuilder<T = Record<string, unknown>> {
     return this;
   }
 
-  insert(data: Record<string, unknown>): this {
+  insert(data: Record<string, unknown> | Record<string, unknown>[]): this {
     this._op = 'insert';
     this._insertData = data;
     return this;
@@ -90,10 +84,15 @@ class QueryBuilder<T = Record<string, unknown>> {
 
   delete(): this { this._op = 'delete'; return this; }
 
-  // ── filter methods ─────────────────────────────────────────────────────────
+  // ── filters ────────────────────────────────────────────────────────────────
 
   eq(col: string, val: unknown): this {
     this._wheres.push({ type: 'eq', col, val });
+    return this;
+  }
+
+  neq(col: string, val: unknown): this {
+    this._wheres.push({ type: 'neq', col, val });
     return this;
   }
 
@@ -107,11 +106,6 @@ class QueryBuilder<T = Record<string, unknown>> {
     return this;
   }
 
-  /**
-   * Accepts the PostgREST OR string format used by all handlers, e.g.:
-   *   "participant_a.eq.UUID,participant_b.eq.UUID"
-   *   "and(from_id.eq.X,to_id.eq.Y),and(from_id.eq.Y,to_id.eq.X)"
-   */
   or(raw: string): this {
     this._wheres.push({ type: 'or', raw });
     return this;
@@ -131,7 +125,7 @@ class QueryBuilder<T = Record<string, unknown>> {
     return this;
   }
 
-  // ── terminal methods ───────────────────────────────────────────────────────
+  // ── terminals ──────────────────────────────────────────────────────────────
 
   single(): Promise<DbResult<T>> {
     this._single = true;
@@ -143,7 +137,6 @@ class QueryBuilder<T = Record<string, unknown>> {
     return this._run() as Promise<DbResult<T | null>>;
   }
 
-  // Makes the builder thenable so handlers can do: const { data } = await db.from(...)
   then<R>(
     resolve: (v: DbResult<T[]>) => R,
     reject?: (e: unknown) => R,
@@ -151,34 +144,34 @@ class QueryBuilder<T = Record<string, unknown>> {
     return (this._run() as Promise<DbResult<T[]>>).then(resolve, reject);
   }
 
-  // ── SQL execution ──────────────────────────────────────────────────────────
+  // ── execution ──────────────────────────────────────────────────────────────
 
   private async _run(): Promise<DbResult<unknown>> {
     const sql = getSql();
     try {
-      let rows: T[] = [];
+      let rows: Record<string, unknown>[] = [];
       let count: number | null = null;
 
-      switch (this._op) {
-        case 'select': {
-          const result = await this._select(sql);
-          rows  = result.rows;
-          count = result.count;
-          break;
-        }
-        case 'insert': rows = await this._insert(sql); break;
-        case 'update': rows = await this._update(sql); break;
-        case 'delete': await this._delete(sql);        break;
+      if (this._op === 'select') {
+        const r = await this._execSelect(sql);
+        rows  = r.rows;
+        count = r.count;
+      } else if (this._op === 'insert') {
+        rows = await this._execInsert(sql);
+      } else if (this._op === 'update') {
+        rows = await this._execUpdate(sql);
+      } else {
+        await this._execDelete(sql);
       }
 
       if (this._single) {
         if (!rows.length) return { data: null, error: { message: 'No rows found' } };
-        return { data: rows[0], error: null };
+        return { data: rows[0] as T, error: null };
       }
       if (this._maybeSingle) {
-        return { data: rows[0] ?? null, error: null };
+        return { data: (rows[0] ?? null) as T | null, error: null };
       }
-      return { data: rows, error: null, count } as DbResult<unknown> & { count: number | null };
+      return { data: rows as T[], error: null, count };
 
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -187,52 +180,62 @@ class QueryBuilder<T = Record<string, unknown>> {
     }
   }
 
-  private async _select(sql: postgres.Sql): Promise<{ rows: T[]; count: number | null }> {
+  private async _execSelect(
+    sql: postgres.Sql,
+  ): Promise<{ rows: Record<string, unknown>[]; count: number | null }> {
     const cols  = sql.unsafe(this._columns === '*' ? '*' : this._columns);
-    const where = this._where(sql);
+    const where = this._buildWhere(sql);
     const order = this._orderCol
       ? sql`ORDER BY ${sql(this._orderCol)} ${this._orderAsc ? sql`ASC` : sql`DESC`}`
       : sql``;
 
-    // Use LIMIT/OFFSET for range or plain limit
     let pagination = sql``;
     if (this._rangeFrom !== null && this._rangeTo !== null) {
-      const limit  = this._rangeTo - this._rangeFrom + 1;
-      const offset = this._rangeFrom;
-      pagination = sql`LIMIT ${limit} OFFSET ${offset}`;
+      const lim = this._rangeTo - this._rangeFrom + 1;
+      const off = this._rangeFrom;
+      pagination = sql`LIMIT ${lim} OFFSET ${off}`;
     } else if (this._limitVal != null) {
       pagination = sql`LIMIT ${this._limitVal}`;
     }
 
-    // Get total count when range is used (mimics Supabase count:'exact')
     let count: number | null = null;
     if (this._rangeFrom !== null) {
-      const countResult = where
+      const cr = where
         ? await sql`SELECT COUNT(*)::int AS n FROM ${sql(this._table)} WHERE ${where}`
         : await sql`SELECT COUNT(*)::int AS n FROM ${sql(this._table)}`;
-      count = countResult[0]?.n ?? null;
+      count = (cr[0]?.n as number) ?? null;
     }
 
     const rows = where
-      ? await sql<T[]>`SELECT ${cols} FROM ${sql(this._table)} WHERE ${where} ${order} ${pagination}`
-      : await sql<T[]>`SELECT ${cols} FROM ${sql(this._table)} ${order} ${pagination}`;
+      ? await sql`SELECT ${cols} FROM ${sql(this._table)} WHERE ${where} ${order} ${pagination}`
+      : await sql`SELECT ${cols} FROM ${sql(this._table)} ${order} ${pagination}`;
 
-    return { rows, count };
+    return { rows: rows as Record<string, unknown>[], count };
   }
 
-  private async _insert(sql: postgres.Sql): Promise<T[]> {
-    const ret = sql.unsafe(this._returning === '*' ? '*' : this._returning);
-    return sql<T[]>`INSERT INTO ${sql(this._table)} ${sql(this._insertData!)} RETURNING ${ret}`;
+  private async _execInsert(sql: postgres.Sql): Promise<Record<string, unknown>[]> {
+    const ret  = sql.unsafe(this._returning === '*' ? '*' : this._returning);
+    const data = this._insertData!;
+    // Support both single object and array
+    if (Array.isArray(data)) {
+      if (data.length === 0) return [];
+      const rows = await sql`INSERT INTO ${sql(this._table)} ${sql(data)} RETURNING ${ret}`;
+      return rows as Record<string, unknown>[];
+    }
+    const rows = await sql`INSERT INTO ${sql(this._table)} ${sql(data)} RETURNING ${ret}`;
+    return rows as Record<string, unknown>[];
   }
 
-  private async _update(sql: postgres.Sql): Promise<T[]> {
-    const where = this._where(sql);
+  private async _execUpdate(sql: postgres.Sql): Promise<Record<string, unknown>[]> {
+    const where = this._buildWhere(sql);
     const ret   = sql.unsafe(this._returning === '*' ? '*' : this._returning);
-    // If select() was chained after update(), return rows; otherwise fire-and-forget
-    if (this._returning !== '*' || this._single || this._maybeSingle) {
-      return where
-        ? sql<T[]>`UPDATE ${sql(this._table)} SET ${sql(this._updateData!)} WHERE ${where} RETURNING ${ret}`
-        : sql<T[]>`UPDATE ${sql(this._table)} SET ${sql(this._updateData!)} RETURNING ${ret}`;
+    const needReturn = this._returning !== '*' || this._single || this._maybeSingle;
+
+    if (needReturn) {
+      const rows = where
+        ? await sql`UPDATE ${sql(this._table)} SET ${sql(this._updateData!)} WHERE ${where} RETURNING ${ret}`
+        : await sql`UPDATE ${sql(this._table)} SET ${sql(this._updateData!)} RETURNING ${ret}`;
+      return rows as Record<string, unknown>[];
     }
     if (where) {
       await sql`UPDATE ${sql(this._table)} SET ${sql(this._updateData!)} WHERE ${where}`;
@@ -242,8 +245,8 @@ class QueryBuilder<T = Record<string, unknown>> {
     return [];
   }
 
-  private async _delete(sql: postgres.Sql): Promise<void> {
-    const where = this._where(sql);
+  private async _execDelete(sql: postgres.Sql): Promise<void> {
+    const where = this._buildWhere(sql);
     if (where) {
       await sql`DELETE FROM ${sql(this._table)} WHERE ${where}`;
     } else {
@@ -251,22 +254,18 @@ class QueryBuilder<T = Record<string, unknown>> {
     }
   }
 
-  // ── WHERE clause builder ───────────────────────────────────────────────────
+  // ── WHERE builder ──────────────────────────────────────────────────────────
 
-  private _where(sql: postgres.Sql): postgres.PendingQuery<postgres.Row[]> | null {
+  private _buildWhere(sql: postgres.Sql): postgres.PendingQuery<postgres.Row[]> | null {
     const parts: postgres.PendingQuery<postgres.Row[]>[] = [];
 
     for (const w of this._wheres) {
-      if (w.type === 'eq') {
-        parts.push(sql`${sql(w.col)} = ${w.val}`);
-      } else if (w.type === 'ilike') {
-        parts.push(sql`${sql(w.col)} ILIKE ${w.val}`);
-      } else if (w.type === 'in') {
-        if (!w.vals.length) {
-          parts.push(sql`FALSE`);
-        } else {
-          parts.push(sql`${sql(w.col)} = ANY(${w.vals})`);
-        }
+      if (w.type === 'eq')    parts.push(sql`${sql(w.col)} = ${w.val as string}`);
+      else if (w.type === 'neq')   parts.push(sql`${sql(w.col)} != ${w.val as string}`);
+      else if (w.type === 'ilike') parts.push(sql`${sql(w.col)} ILIKE ${w.val}`);
+      else if (w.type === 'in') {
+        if (!w.vals.length) parts.push(sql`FALSE`);
+        else                parts.push(sql`${sql(w.col)} = ANY(${w.vals as string[]})`);
       } else if (w.type === 'or') {
         parts.push(this._parseOr(sql, w.raw));
       }
@@ -278,47 +277,26 @@ class QueryBuilder<T = Record<string, unknown>> {
     return result;
   }
 
-  /**
-   * Parses PostgREST OR strings into SQL fragments.
-   *
-   * Handles two forms:
-   *   Simple:   "col.op.val,col2.op.val2"
-   *   Compound: "and(col.op.val,col.op.val),and(col.op.val,col.op.val)"
-   */
-  private _parseOr(
-    sql: postgres.Sql,
-    raw: string,
-  ): postgres.PendingQuery<postgres.Row[]> {
-
-    // ── compound: and(...),and(...) ────────────────────────────────────────
+  private _parseOr(sql: postgres.Sql, raw: string): postgres.PendingQuery<postgres.Row[]> {
     if (raw.includes('and(')) {
       const groups = raw.match(/and\(([^)]+)\)/g) ?? [];
-      const groupClauses = groups.map((g) => {
-        const inner = g.slice(4, -1); // strip "and(" and ")"
-        const terms = inner.split(',').map((t) => this._parseTerm(sql, t.trim()));
+      const clauses = groups.map((g) => {
+        const terms = g.slice(4, -1).split(',').map((t) => this._parseTerm(sql, t.trim()));
         return this._joinAnd(sql, terms);
       });
-      return this._joinOr(sql, groupClauses);
+      return this._joinOr(sql, clauses);
     }
-
-    // ── simple: col.eq.val,col2.eq.val2 ───────────────────────────────────
     const terms = raw.split(',').map((t) => this._parseTerm(sql, t.trim()));
     return this._joinOr(sql, terms);
   }
 
-  private _parseTerm(
-    sql: postgres.Sql,
-    term: string,
-  ): postgres.PendingQuery<postgres.Row[]> {
-    // Format: col.op.val  (val may contain dots, so split on first two only)
-    const dot1 = term.indexOf('.');
-    const dot2 = term.indexOf('.', dot1 + 1);
-    const col = term.slice(0, dot1);
-    const op  = term.slice(dot1 + 1, dot2);
-    const val = term.slice(dot2 + 1);
-
+  private _parseTerm(sql: postgres.Sql, term: string): postgres.PendingQuery<postgres.Row[]> {
+    const d1  = term.indexOf('.');
+    const d2  = term.indexOf('.', d1 + 1);
+    const col = term.slice(0, d1);
+    const op  = term.slice(d1 + 1, d2);
+    const val = term.slice(d2 + 1);
     switch (op) {
-      case 'eq':   return sql`${sql(col)} = ${val}`;
       case 'neq':  return sql`${sql(col)} != ${val}`;
       case 'ilike':return sql`${sql(col)} ILIKE ${val}`;
       case 'like': return sql`${sql(col)} LIKE ${val}`;
@@ -330,19 +308,13 @@ class QueryBuilder<T = Record<string, unknown>> {
     }
   }
 
-  private _joinAnd(
-    sql: postgres.Sql,
-    parts: postgres.PendingQuery<postgres.Row[]>[],
-  ): postgres.PendingQuery<postgres.Row[]> {
+  private _joinAnd(sql: postgres.Sql, parts: postgres.PendingQuery<postgres.Row[]>[]): postgres.PendingQuery<postgres.Row[]> {
     let r = parts[0];
     for (let i = 1; i < parts.length; i++) r = sql`${r} AND ${parts[i]}`;
     return r;
   }
 
-  private _joinOr(
-    sql: postgres.Sql,
-    parts: postgres.PendingQuery<postgres.Row[]>[],
-  ): postgres.PendingQuery<postgres.Row[]> {
+  private _joinOr(sql: postgres.Sql, parts: postgres.PendingQuery<postgres.Row[]>[]): postgres.PendingQuery<postgres.Row[]> {
     if (parts.length === 1) return parts[0];
     let r = parts[0];
     for (let i = 1; i < parts.length; i++) r = sql`${r} OR ${parts[i]}`;
@@ -353,14 +325,14 @@ class QueryBuilder<T = Record<string, unknown>> {
 // ── Public API ────────────────────────────────────────────────────────────────
 
 interface DbClient {
-  from<T = Record<string, unknown>>(table: string): QueryBuilder<T>;
+  from<T extends Record<string, unknown> = Record<string, unknown>>(table: string): QueryBuilder<T>;
 }
 
 let _client: DbClient | null = null;
 
 export function getDB(): DbClient {
   if (!_client) {
-    _client = { from: <T>(table: string) => new QueryBuilder<T>(table) };
+    _client = { from: <T extends Record<string, unknown>>(table: string) => new QueryBuilder<T>(table) };
   }
   return _client;
 }

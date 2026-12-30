@@ -10,13 +10,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const db = getDB();
 
   if (req.method === 'GET') {
-    // Groups I'm a member of
     const { data: memberships } = await db
-      .from('group_members')
-      .select('group_id')
-      .eq('user_id', me.id);
+      .from('group_members').select('group_id').eq('user_id', me.id);
 
-    const groupIds = (memberships ?? []).map((m) => m.group_id);
+    const groupIds = (memberships ?? []).map((m) => m.group_id as string);
     if (groupIds.length === 0) return res.status(200).json([]);
 
     const { data: groups } = await db
@@ -25,35 +22,42 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .in('id', groupIds)
       .order('updated_at', { ascending: false });
 
-    // Hydrate last messages and members
-    const lastMsgIds = (groups ?? []).map((g) => g.last_message_id).filter(Boolean) as string[];
+    const lastMsgIds = (groups ?? []).map((g) => g.last_message_id as string).filter(Boolean);
 
     const [{ data: allMembers }, { data: lastMsgs }] = await Promise.all([
-      db.from('group_members')
-        .select('group_id, user_id, role, created_at')
-        .in('group_id', groupIds),
+      db.from('group_members').select('group_id, user_id, role, created_at').in('group_id', groupIds),
       lastMsgIds.length > 0
         ? db.from('messages').select('id, content, type, sender_id, created_at, deleted').in('id', lastMsgIds)
-        : Promise.resolve({ data: [] }),
+        : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     ]);
 
-    const memberUserIds = [...new Set((allMembers ?? []).map((m) => m.user_id))];
+    const memberUserIds = [...new Set((allMembers ?? []).map((m) => m.user_id as string))];
     const { data: memberUsers } = memberUserIds.length > 0
       ? await db.from('users').select('id, user_id, name, avatar, is_online').in('id', memberUserIds)
-      : { data: [] };
+      : { data: [] as Record<string, unknown>[] };
 
-    const userMap  = Object.fromEntries((memberUsers ?? []).map((u) => [u.id, u]));
-    const msgMap   = Object.fromEntries((lastMsgs ?? []).map((m) => [m.id, m]));
+    const userMap = Object.fromEntries((memberUsers ?? []).map((u) => [u.id as string, u]));
+    const msgMap  = Object.fromEntries((lastMsgs ?? []).map((m) => [m.id as string, m]));
 
     const result = (groups ?? []).map((g) => {
+      const gid     = g.id as string;
+      const lastMid = g.last_message_id as string | null;
+
       const members = (allMembers ?? [])
-        .filter((m) => m.group_id === g.id)
-        .map((m) => ({
-          user:     userMap[m.user_id] ? { _id: userMap[m.user_id].id, userId: userMap[m.user_id].user_id, name: userMap[m.user_id].name, avatar: userMap[m.user_id].avatar, isOnline: userMap[m.user_id].is_online } : m.user_id,
-          role:     m.role,
-          joinedAt: m.created_at,
-        }));
-      const lastMsg = g.last_message_id ? msgMap[g.last_message_id] : null;
+        .filter((m) => m.group_id === gid)
+        .map((m) => {
+          const uid  = m.user_id as string;
+          const u    = userMap[uid];
+          return {
+            user: u
+              ? { _id: u.id, userId: u.user_id, name: u.name, avatar: u.avatar, isOnline: u.is_online }
+              : uid,
+            role:     m.role,
+            joinedAt: m.created_at,
+          };
+        });
+
+      const lastMsg = lastMid ? msgMap[lastMid] : null;
 
       return {
         _id:         g.id,
@@ -62,9 +66,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         description: g.description,
         createdBy:   g.created_by,
         members,
-        lastMessage: lastMsg ? { _id: lastMsg.id, content: lastMsg.content, type: lastMsg.type, sender: lastMsg.sender_id, createdAt: lastMsg.created_at, deleted: lastMsg.deleted } : null,
-        createdAt:   g.created_at,
-        updatedAt:   g.updated_at,
+        lastMessage: lastMsg
+          ? { _id: lastMsg.id, content: lastMsg.content, type: lastMsg.type, sender: lastMsg.sender_id, createdAt: lastMsg.created_at, deleted: lastMsg.deleted }
+          : null,
+        createdAt: g.created_at,
+        updatedAt: g.updated_at,
       };
     });
 
@@ -78,7 +84,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: 'At least one member required' });
     }
 
-    // Verify all are friends
     for (const memberId of memberIds) {
       const [aId, bId] = [me.id, memberId].sort();
       const { data: f } = await db.from('friendships').select('id').eq('user_a', aId).eq('user_b', bId).maybeSingle();
@@ -95,15 +100,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
     if (error) return res.status(500).json({ error: 'Failed to create group' });
 
-    // Add creator as admin + members
-    const memberRows = [
-      { id: uuidv4(), group_id: groupId, user_id: me.id, role: 'admin' as const },
-      ...memberIds.map((uid: string) => ({ id: uuidv4(), group_id: groupId, user_id: uid, role: 'member' as const })),
+    const memberRows: Record<string, unknown>[] = [
+      { id: uuidv4(), group_id: groupId, user_id: me.id, role: 'admin' },
+      ...(memberIds as string[]).map((uid) => ({ id: uuidv4(), group_id: groupId, user_id: uid, role: 'member' })),
     ];
     await db.from('group_members').insert(memberRows);
 
     const { data: group } = await db.from('groups').select('*').eq('id', groupId).single();
-    return res.status(201).json({ ...group, _id: group!.id });
+    return res.status(201).json({ ...group, _id: (group as Record<string, unknown>).id });
   }
 
   return res.status(405).json({ error: 'Method not allowed' });

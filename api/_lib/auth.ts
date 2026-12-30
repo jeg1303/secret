@@ -3,14 +3,11 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getDB } from './db';
 
 const JWT_SECRET = process.env.JWT_SECRET!;
-
-if (!JWT_SECRET) {
-  console.error('JWT_SECRET is not set');
-}
+if (!JWT_SECRET) console.error('JWT_SECRET is not set');
 
 export interface JWTPayload {
-  id: string;       // users.id  (UUID)
-  userId: string;   // users.user_id  (nnp_xxx)
+  id: string;
+  userId: string;
 }
 
 export function signToken(payload: JWTPayload): string {
@@ -21,9 +18,15 @@ export function verifyToken(token: string): JWTPayload {
   return jwt.verify(token, JWT_SECRET) as JWTPayload;
 }
 
+interface UserRow extends Record<string, unknown> {
+  id: string;
+  user_id: string;
+  name: string;
+}
+
 export async function requireAuth(
   req: VercelRequest,
-  res: VercelResponse
+  res: VercelResponse,
 ): Promise<{ id: string; userId: string; name: string } | null> {
   const auth = req.headers.authorization;
   if (!auth?.startsWith('Bearer ')) {
@@ -37,7 +40,7 @@ export async function requireAuth(
     const db = getDB();
 
     const { data: user, error } = await db
-      .from('users')
+      .from<UserRow>('users')
       .select('id, user_id, name')
       .eq('id', payload.id)
       .single();

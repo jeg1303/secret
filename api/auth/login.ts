@@ -23,7 +23,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
 
-  const valid = await bcrypt.compare(password, user.password);
+  const valid = await bcrypt.compare(password, user.password as string);
   if (!valid) {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
@@ -33,7 +33,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     .update({ is_online: true, last_seen: new Date().toISOString() })
     .eq('id', user.id);
 
-  const token = signToken({ id: user.id, userId: user.user_id });
+  const token = signToken({ id: user.id as string, userId: user.user_id as string });
 
   return res.status(200).json({
     token,
