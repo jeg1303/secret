@@ -64,7 +64,8 @@ export default function GroupChatWindow() {
     const pusher = getPusher();
     const channel = pusher.subscribe(`private-group-${activeGroupId}`);
 
-    channel.bind('new-message', (msg: Message) => {
+    channel.bind('new-message', (msg: Message & { _senderId?: string }) => {
+      if (msg._senderId === user._id) return;
       setMessages((prev) => {
         if (prev.some((m) => m._id === msg._id)) return prev;
         const el = listRef.current;

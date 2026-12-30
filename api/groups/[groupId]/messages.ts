@@ -101,7 +101,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .eq('id', groupId);
 
     const out = formatMessage({ ...(msg as any), reply_to: replyTo });
-    await triggerGroup(groupId, 'new-message', out);
+    await triggerGroup(groupId, 'new-message', { ...out, _senderId: me.id });
 
     return res.status(201).json(out);
   }

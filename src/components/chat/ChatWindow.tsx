@@ -77,19 +77,17 @@ export default function ChatWindow() {
     const pusher = getPusher();
     const channel = pusher.subscribe(`private-conv-${activeConvId}`);
 
-    channel.bind('new-message', (msg: Message) => {
-      // Deduplicate: sender already added it optimistically
+    channel.bind('new-message', (msg: Message & { _senderId?: string }) => {
+      // Skip if this is our own message — we already added it optimistically in handleSend
+      if (msg._senderId === user._id) return;
       setMessages((prev) => {
         if (prev.some((m) => m._id === msg._id)) return prev;
-        // Only scroll if the user is near the bottom
         const el = listRef.current;
         const nearBottom = !el || (el.scrollHeight - el.scrollTop - el.clientHeight < 120);
         if (nearBottom) shouldScrollRef.current = true;
         return [...prev, msg];
       });
-      if (msg.sender !== user._id) {
-        conversationsApi.markSeen(activeConvId).catch(() => {});
-      }
+      conversationsApi.markSeen(activeConvId).catch(() => {});
     });
 
     channel.bind('message-updated', (msg: Message) => {

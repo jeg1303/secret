@@ -107,7 +107,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .eq('id', convId);
 
     const out = formatMessage({ ...(msg as any), reply_to: replyTo });
-    await triggerConv(convId, 'new-message', out);
+    // Trigger Pusher for the recipient — sender already has it from the HTTP response
+    await triggerConv(convId, 'new-message', { ...out, _senderId: me.id });
 
     return res.status(201).json(out);
   }
