@@ -34,7 +34,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     .eq('id', user.id);
 
   const token = signToken({ id: user.id as string, userId: user.user_id as string });
-
   return res.status(200).json({
     token,
     user: {

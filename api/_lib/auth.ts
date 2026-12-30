@@ -18,12 +18,6 @@ export function verifyToken(token: string): JWTPayload {
   return jwt.verify(token, JWT_SECRET) as JWTPayload;
 }
 
-interface UserRow extends Record<string, unknown> {
-  id: string;
-  user_id: string;
-  name: string;
-}
-
 export async function requireAuth(
   req: VercelRequest,
   res: VercelResponse,
@@ -40,7 +34,7 @@ export async function requireAuth(
     const db = getDB();
 
     const { data: user, error } = await db
-      .from<UserRow>('users')
+      .from('users')
       .select('id, user_id, name')
       .eq('id', payload.id)
       .single();
@@ -50,7 +44,11 @@ export async function requireAuth(
       return null;
     }
 
-    return { id: user.id, userId: user.user_id, name: user.name };
+    return {
+      id:     user.id as string,
+      userId: user.user_id as string,
+      name:   user.name as string,
+    };
   } catch {
     res.status(401).json({ error: 'Invalid token' });
     return null;
