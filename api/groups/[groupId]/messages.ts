@@ -1,0 +1,133 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { requireAuth } from '../../_lib/auth';
+import { getDB } from '../../_lib/db';
+import { triggerGroup } from '../../_lib/pusherServer';
+import { uploadToCloudinary } from '../../_lib/upload';
+import { v4 as uuidv4 } from 'uuid';
+
+const PAGE_SIZE = 40;
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const me = await requireAuth(req, res);
+  if (!me) return;
+
+  const groupId = String(req.query.groupId);
+  const db = getDB();
+
+  const { data: membership } = await db
+    .from('group_members')
+    .select('role')
+    .eq('group_id', groupId)
+    .eq('user_id', me.id)
+    .maybeSingle();
+
+  if (!membership) return res.status(403).json({ error: 'Not a member' });
+
+  if (req.method === 'GET') {
+    const page   = Math.max(1, parseInt(String(req.query.page ?? '1')));
+    const offset = (page - 1) * PAGE_SIZE;
+
+    const { data: messages, count } = await db
+      .from('messages')
+      .select('*')
+      .eq('conversation_id', groupId)
+      .eq('conv_type', 'group')
+      .order('created_at', { ascending: false })
+      .range(offset, offset + PAGE_SIZE - 1);
+
+    // Hydrate reply_to manually
+    const replyIds = [...new Set((messages ?? []).map((m: any) => m.reply_to_id).filter(Boolean))];
+    const replyMap: Record<string, unknown> = {};
+    if (replyIds.length > 0) {
+      const { data: replies } = await db.from('messages').select('id, content, sender_id, deleted').in('id', replyIds);
+      for (const r of (replies ?? []) as any[]) replyMap[r.id] = r;
+    }
+
+    return res.status(200).json({
+      messages: (messages ?? []).map((m: any) => formatMessage({ ...m, reply_to: replyMap[m.reply_to_id] ?? null })),
+      hasMore:  (count ?? 0) > page * PAGE_SIZE,
+      total:    count ?? 0,
+    });
+  }
+
+  if (req.method === 'POST') {
+    let content  = '';
+    let type: 'text' | 'image' | 'file' = 'text';
+    let fileUrl  = '';
+    let fileName = '';
+    let replyToId: string | null = null;
+
+    if (req.body?.file) {
+      replyToId = req.body?.replyTo ?? null;
+      const isImage = /image\//i.test(req.body?.fileType ?? '');
+      const result  = await uploadToCloudinary(req.body.file, isImage ? 'image' : 'raw');
+      if (result) { fileUrl = result.url; fileName = req.body?.fileName ?? 'file'; type = isImage ? 'image' : 'file'; }
+    } else {
+      content   = String(req.body?.content ?? '').trim();
+      replyToId = req.body?.replyTo ?? null;
+      if (!content) return res.status(400).json({ error: 'Content required' });
+    }
+
+    const { data: msg, error } = await db
+      .from('messages')
+      .insert({
+        id:              uuidv4(),
+        conversation_id: groupId,
+        conv_type:       'group',
+        sender_id:       me.id,
+        content,
+        type,
+        file_url:        fileUrl,
+        file_name:       fileName,
+        reply_to_id:     replyToId,
+        reactions:       JSON.stringify([]),
+        status:          'sent',
+      })
+      .select('*')
+      .single();
+
+    if (error || !msg) return res.status(500).json({ error: 'Failed to send message' });
+
+    // Hydrate reply_to if present
+    let replyTo = null;
+    if (replyToId) {
+      const { data: rt } = await db.from('messages').select('id, content, sender_id, deleted').eq('id', replyToId).maybeSingle();
+      replyTo = rt ?? null;
+    }
+
+    await db
+      .from('groups')
+      .update({ last_message_id: (msg as any).id, updated_at: new Date().toISOString() })
+      .eq('id', groupId);
+
+    const out = formatMessage({ ...(msg as any), reply_to: replyTo });
+    await triggerGroup(groupId, 'new-message', out);
+
+    return res.status(201).json(out);
+  }
+
+  return res.status(405).json({ error: 'Method not allowed' });
+}
+
+function formatMessage(m: Record<string, unknown>) {
+  let reactions = m.reactions ?? [];
+  if (typeof reactions === 'string') {
+    try { reactions = JSON.parse(reactions); } catch { reactions = []; }
+  }
+  return {
+    _id:            m.id,
+    conversationId: m.conversation_id,
+    sender:         m.sender_id,
+    content:        m.content,
+    type:           m.type,
+    fileUrl:        m.file_url,
+    fileName:       m.file_name,
+    replyTo:        m.reply_to ?? null,
+    reactions,
+    status:         m.status,
+    edited:         m.edited,
+    deleted:        m.deleted,
+    createdAt:      m.created_at,
+    updatedAt:      m.updated_at,
+  };
+}

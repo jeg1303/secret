@@ -1,0 +1,464 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft, Paperclip, Send, Reply, Edit2, Trash2, X, Users, Settings2, LogOut, UserPlus, ChevronDown
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import toast from 'react-hot-toast';
+import { useAppStore } from '../../store/useAppStore';
+import { groupsApi, friendsApi } from '../../lib/api';
+import { getPusher } from '../../lib/pusher';
+import Avatar from '../layout/Avatar';
+import Modal from '../layout/Modal';
+import { formatMessageTime } from '../../lib/utils';
+import type { Message, Group, User } from '../../types';
+import Spinner from '../layout/Spinner';
+
+export default function GroupChatWindow() {
+  const { user, activeGroupId, groups, updateGroup, setActiveGroup, setMobilePanel } = useAppStore();
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [text, setText] = useState('');
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [editingMsg, setEditingMsg] = useState<Message | null>(null);
+  const [showMembers, setShowMembers] = useState(false);
+  const [showScrollBtn, setShowScrollBtn] = useState(false);
+  const [typingUsers, setTypingUsers] = useState<string[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const listRef        = useRef<HTMLDivElement>(null);
+  const inputRef       = useRef<HTMLTextAreaElement>(null);
+  const fileRef        = useRef<HTMLInputElement>(null);
+  const shouldScrollRef = useRef(true);
+  const loadingMoreRef  = useRef(false);
+
+  const group = groups.find((g) => g._id === activeGroupId);
+
+  useEffect(() => {
+    if (!activeGroupId) return;
+    setLoading(true);
+    setMessages([]);
+    setPage(1);
+    shouldScrollRef.current = true;
+    groupsApi
+      .getMessages(activeGroupId, 1)
+      .then((r) => {
+        setMessages(r.data.messages.reverse());
+        setHasMore(r.data.hasMore);
+      })
+      .catch(console.error)
+      .finally(() => setLoading(false));
+  }, [activeGroupId]);
+
+  // Only scroll to bottom when flagged
+  useEffect(() => {
+    if (shouldScrollRef.current && messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+      shouldScrollRef.current = false;
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    if (!activeGroupId || !user) return;
+    const pusher = getPusher();
+    const channel = pusher.subscribe(`private-group-${activeGroupId}`);
+
+    channel.bind('new-message', (msg: Message) => {
+      setMessages((prev) => {
+        if (prev.some((m) => m._id === msg._id)) return prev;
+        const el = listRef.current;
+        const nearBottom = !el || (el.scrollHeight - el.scrollTop - el.clientHeight < 120);
+        if (nearBottom) shouldScrollRef.current = true;
+        return [...prev, msg];
+      });
+    });
+    channel.bind('message-updated', (msg: Message) => {
+      setMessages((prev) => prev.map((m) => (m._id === msg._id ? msg : m)));
+    });
+    channel.bind('typing', ({ userId, name }: { userId: string; name: string }) => {
+      if (userId === user._id) return;
+      setTypingUsers((prev) => (prev.includes(name) ? prev : [...prev, name]));
+      setTimeout(() => setTypingUsers((prev) => prev.filter((n) => n !== name)), 3000);
+    });
+
+    return () => {
+      channel.unbind_all();
+      pusher.unsubscribe(`private-group-${activeGroupId}`);
+    };
+  }, [activeGroupId, user]);
+
+  async function handleSend() {
+    const content = text.trim();
+    if (!content || !activeGroupId) return;
+    setSending(true);
+    try {
+      const r = await groupsApi.sendMessage(activeGroupId, { content, replyTo: replyTo?._id });
+      shouldScrollRef.current = true;
+      setMessages((prev) => {
+        if (prev.some((m) => m._id === r.data._id)) return prev;
+        return [...prev, r.data];
+      });
+      setText('');
+      setReplyTo(null);
+    } catch {
+      toast.error('Failed to send');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !activeGroupId) return;
+    const fd = new FormData();
+    fd.append('file', file);
+    setSending(true);
+    try {
+      const r = await groupsApi.sendMessage(activeGroupId, fd);
+      shouldScrollRef.current = true;
+      setMessages((prev) => {
+        if (prev.some((m) => m._id === r.data._id)) return prev;
+        return [...prev, r.data];
+      });
+    } catch {
+      toast.error('Upload failed');
+    } finally {
+      setSending(false);
+      e.target.value = '';
+    }
+  }
+
+  async function handleEdit() {
+    if (!editingMsg || !activeGroupId) return;
+    try {
+      const r = await groupsApi.editMessage(activeGroupId, editingMsg._id, text);
+      setMessages((prev) => prev.map((m) => (m._id === r.data._id ? r.data : m)));
+      setEditingMsg(null);
+      setText('');
+    } catch {
+      toast.error('Edit failed');
+    }
+  }
+
+  async function handleDelete(msgId: string) {
+    if (!activeGroupId) return;
+    try {
+      await groupsApi.deleteMessage(activeGroupId, msgId);
+      setMessages((prev) => prev.map((m) => (m._id === msgId ? { ...m, deleted: true, content: '' } : m)));
+    } catch {
+      toast.error('Delete failed');
+    }
+  }
+
+  async function handleLeave() {
+    if (!activeGroupId || !confirm('Leave this group?')) return;
+    try {
+      await groupsApi.leave(activeGroupId);
+      toast.success('Left group');
+      setActiveGroup(null);
+    } catch {
+      toast.error('Failed');
+    }
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      editingMsg ? handleEdit() : handleSend();
+    }
+  }
+
+  function handleScroll(e: React.UIEvent<HTMLDivElement>) {
+    const el = e.currentTarget;
+    setShowScrollBtn(el.scrollHeight - el.scrollTop - el.clientHeight > 200);
+    if (el.scrollTop < 100 && hasMore) {
+      const next = page + 1;
+      groupsApi.getMessages(activeGroupId!, next).then((r) => {
+        setMessages((prev) => [...r.data.messages.reverse(), ...prev]);
+        setHasMore(r.data.hasMore);
+        setPage(next);
+      });
+    }
+  }
+
+  if (!activeGroupId || !group) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center bg-surface-50 dark:bg-surface-950 text-surface-400">
+        <div className="w-16 h-16 bg-brand-500/10 rounded-2xl flex items-center justify-center mb-4">
+          <Users size={32} className="text-brand-500" />
+        </div>
+        <p className="text-sm font-medium">Select a group</p>
+        <p className="text-xs mt-1">Choose from your groups on the left</p>
+      </div>
+    );
+  }
+
+  const isAdmin = group.members.some((m) => m.user._id === user?._id && m.role === 'admin');
+
+  return (
+    <div className="flex-1 flex flex-col h-full bg-surface-50 dark:bg-surface-950 relative">
+      {/* Header */}
+      <div className="flex items-center gap-3 px-4 py-3 bg-white dark:bg-surface-900 border-b border-surface-200 dark:border-surface-700/50 flex-shrink-0">
+        <button className="md:hidden p-2 rounded-lg hover:bg-surface-100 dark:hover:bg-surface-800 text-surface-500"
+          onClick={() => { setActiveGroup(null); setMobilePanel('list'); }}>
+          <ArrowLeft size={18} />
+        </button>
+        <div className="w-9 h-9 bg-brand-500/15 rounded-xl flex items-center justify-center flex-shrink-0">
+          {group.avatar ? <img src={group.avatar} className="w-9 h-9 rounded-xl object-cover" alt={group.name} /> : <span className="text-brand-500 font-bold text-base">#</span>}
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-semibold text-surface-900 dark:text-surface-50">{group.name}</div>
+          <div className="text-xs text-surface-400">
+            {typingUsers.length > 0 ? `${typingUsers[0]} is typing…` : `${group.members.length} members`}
+          </div>
+        </div>
+        <button onClick={() => setShowMembers(true)}
+          className="p-2 rounded-lg hover:bg-surface-100 dark:hover:bg-surface-800 text-surface-500 transition-colors">
+          <Users size={17} />
+        </button>
+      </div>
+
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2" onScroll={handleScroll}>
+        {hasMore && (
+          <div className="flex justify-center py-2">
+            <button onClick={() => handleScroll({ currentTarget: { scrollTop: 0 } } as React.UIEvent<HTMLDivElement>)}
+              className="text-xs text-brand-500 hover:underline">Load earlier</button>
+          </div>
+        )}
+        {loading && <div className="flex justify-center py-8"><Spinner /></div>}
+
+        {messages.map((msg, i) => {
+          const isOwn = msg.sender === user?._id;
+          const senderMember = group.members.find((m) => m.user._id === msg.sender);
+          const senderName = senderMember?.user.name ?? 'Unknown';
+          const showDate = i === 0 || new Date(messages[i - 1].createdAt).toDateString() !== new Date(msg.createdAt).toDateString();
+
+          return (
+            <React.Fragment key={msg._id}>
+              {showDate && (
+                <div className="flex items-center gap-3 my-3">
+                  <div className="flex-1 h-px bg-surface-200 dark:bg-surface-700" />
+                  <span className="text-xs text-surface-400 font-medium px-2">
+                    {new Date(msg.createdAt).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                  </span>
+                  <div className="flex-1 h-px bg-surface-200 dark:bg-surface-700" />
+                </div>
+              )}
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                className={`flex ${isOwn ? 'justify-end' : 'justify-start'} gap-2 group`}
+              >
+                {!isOwn && (
+                  <Avatar name={senderName} id={msg.sender} size="xs" className="mt-1" />
+                )}
+                <div className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'} max-w-[70%]`}>
+                  {!isOwn && (
+                    <span className="text-xs font-semibold text-brand-600 dark:text-brand-400 mb-0.5 px-1">{senderName}</span>
+                  )}
+                  <div className={isOwn ? 'message-bubble-out' : 'message-bubble-in'}>
+                    {msg.deleted ? (
+                      <span className="italic opacity-60 text-xs">Message deleted</span>
+                    ) : msg.type === 'image' ? (
+                      <img src={msg.fileUrl} alt="img" className="rounded-xl max-w-[240px] max-h-[300px] object-cover" />
+                    ) : msg.type === 'file' ? (
+                      <a href={msg.fileUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 underline text-sm">
+                        <Paperclip size={14} />{msg.fileName}
+                      </a>
+                    ) : (
+                      <span className="whitespace-pre-wrap break-words">{msg.content}</span>
+                    )}
+                    {msg.edited && !msg.deleted && <span className="text-[10px] opacity-60 ml-1">(edited)</span>}
+                  </div>
+                  <div className="flex items-center gap-1 mt-0.5">
+                    <span className="text-[10px] text-surface-400">{formatMessageTime(msg.createdAt)}</span>
+                  </div>
+                  {!msg.deleted && (
+                    <div className={`flex items-center gap-1 mt-1 opacity-0 group-hover:opacity-100 transition-opacity ${isOwn ? 'flex-row-reverse' : ''}`}>
+                      <button onClick={() => { setReplyTo(msg); inputRef.current?.focus(); }}
+                        className="p-1 rounded-lg bg-surface-100 dark:bg-surface-700 text-surface-500 hover:text-surface-700 dark:hover:text-surface-300">
+                        <Reply size={12} />
+                      </button>
+                      {isOwn && (
+                        <>
+                          <button onClick={() => { setEditingMsg(msg); setText(msg.content); inputRef.current?.focus(); }}
+                            className="p-1 rounded-lg bg-surface-100 dark:bg-surface-700 text-surface-500 hover:text-surface-700 dark:hover:text-surface-300">
+                            <Edit2 size={12} />
+                          </button>
+                          <button onClick={() => handleDelete(msg._id)}
+                            className="p-1 rounded-lg bg-surface-100 dark:bg-surface-700 text-red-400 hover:text-red-600">
+                            <Trash2 size={12} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            </React.Fragment>
+          );
+        })}
+
+        {typingUsers.length > 0 && (
+          <div className="flex justify-start gap-2">
+            <div className="message-bubble-in">
+              <span className="typing-dot" /><span className="typing-dot" /><span className="typing-dot" />
+            </div>
+          </div>
+        )}
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* Scroll btn */}
+      <AnimatePresence>
+        {showScrollBtn && (
+          <motion.button
+            className="absolute bottom-20 right-6 p-2 bg-brand-500 text-white rounded-full shadow-glow"
+            onClick={() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })}
+            initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }}
+          >
+            <ChevronDown size={18} />
+          </motion.button>
+        )}
+      </AnimatePresence>
+
+      {/* Reply/edit preview */}
+      <AnimatePresence>
+        {(replyTo || editingMsg) && (
+          <motion.div className="px-4 py-2 bg-white dark:bg-surface-900 border-t border-surface-200 dark:border-surface-700/50 flex items-start gap-3"
+            initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}>
+            <div className="flex-1">
+              <div className="text-xs font-medium text-brand-500 mb-0.5">
+                {editingMsg ? 'Editing message' : 'Replying'}
+              </div>
+              <div className="text-xs text-surface-500 truncate">{editingMsg ? editingMsg.content : replyTo?.content}</div>
+            </div>
+            <button onClick={() => { setReplyTo(null); setEditingMsg(null); setText(''); }}
+              className="text-surface-400 hover:text-surface-600 dark:hover:text-surface-300">
+              <X size={16} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Input */}
+      <div className="px-4 py-3 bg-white dark:bg-surface-900 border-t border-surface-200 dark:border-surface-700/50 flex items-end gap-2 flex-shrink-0">
+        <input ref={fileRef} type="file" className="hidden" onChange={handleFileUpload} />
+        <button onClick={() => fileRef.current?.click()}
+          className="p-2.5 rounded-xl text-surface-500 hover:bg-surface-100 dark:hover:bg-surface-800 transition-colors flex-shrink-0">
+          <Paperclip size={18} />
+        </button>
+        <textarea
+          ref={inputRef}
+          className="flex-1 resize-none bg-surface-50 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 text-surface-900 dark:text-surface-50 placeholder-surface-400 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/50 focus:border-brand-500 transition-all max-h-32"
+          placeholder="Message group…"
+          rows={1}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={onKeyDown}
+          style={{ minHeight: '44px' }}
+          onInput={(e) => {
+            const t = e.currentTarget;
+            t.style.height = 'auto';
+            t.style.height = Math.min(t.scrollHeight, 128) + 'px';
+          }}
+        />
+        <button onClick={editingMsg ? handleEdit : handleSend} disabled={sending || !text.trim()}
+          className="p-2.5 bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white rounded-xl transition-all flex-shrink-0 shadow-glow-sm">
+          {sending ? <Spinner size={18} className="text-white" /> : <Send size={18} />}
+        </button>
+      </div>
+
+      {/* Members modal */}
+      <GroupMembersModal
+        group={group}
+        open={showMembers}
+        onClose={() => setShowMembers(false)}
+        isAdmin={isAdmin}
+        onLeave={handleLeave}
+        onRefresh={async () => {
+          const r = await groupsApi.getAll();
+          useAppStore.getState().setGroups(r.data);
+        }}
+      />
+    </div>
+  );
+}
+
+function GroupMembersModal({ group, open, onClose, isAdmin, onLeave, onRefresh }: {
+  group: Group; open: boolean; onClose: () => void; isAdmin: boolean; onLeave: () => void; onRefresh: () => void;
+}) {
+  const { user } = useAppStore();
+  const [friends, setFriends] = useState<User[]>([]);
+
+  useEffect(() => {
+    if (open) friendsApi.getFriends().then((r) => setFriends(r.data)).catch(() => {});
+  }, [open]);
+
+  const memberIds = group.members.map((m) => m.user._id);
+  const addable = friends.filter((f) => !memberIds.includes(f._id));
+
+  async function addMember(uid: string) {
+    try {
+      await groupsApi.addMember(group._id, uid);
+      toast.success('Member added');
+      onRefresh();
+    } catch { toast.error('Failed'); }
+  }
+
+  async function removeMember(uid: string) {
+    if (!confirm('Remove this member?')) return;
+    try {
+      await groupsApi.removeMember(group._id, uid);
+      toast.success('Member removed');
+      onRefresh();
+    } catch { toast.error('Failed'); }
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title={`${group.name} – Members`}>
+      <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
+        {group.members.map((m) => (
+          <div key={m.user._id} className="flex items-center gap-3">
+            <Avatar name={m.user.name} avatar={m.user.avatar} id={m.user._id} size="sm" />
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-medium text-surface-800 dark:text-surface-200">{m.user.name}</div>
+              <div className="text-xs text-surface-400 capitalize">{m.role}</div>
+            </div>
+            {isAdmin && m.user._id !== user?._id && (
+              <button onClick={() => removeMember(m.user._id)}
+                className="p-1.5 text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors">
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        ))}
+
+        {isAdmin && addable.length > 0 && (
+          <div className="border-t border-surface-200 dark:border-surface-700 pt-4">
+            <p className="text-xs font-semibold text-surface-500 uppercase tracking-wide mb-3">Add Friends</p>
+            {addable.map((f) => (
+              <div key={f._id} className="flex items-center gap-3 mb-2">
+                <Avatar name={f.name} avatar={f.avatar} id={f._id} size="xs" />
+                <span className="flex-1 text-sm text-surface-700 dark:text-surface-300">{f.name}</span>
+                <button onClick={() => addMember(f._id)}
+                  className="p-1.5 bg-brand-500/10 text-brand-600 dark:text-brand-400 hover:bg-brand-500/20 rounded-lg transition-colors">
+                  <UserPlus size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="border-t border-surface-200 dark:border-surface-700 pt-3">
+          <button onClick={onLeave}
+            className="flex items-center gap-2 text-sm text-red-500 hover:text-red-600 font-medium">
+            <LogOut size={15} /> Leave Group
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
