@@ -22,8 +22,7 @@ import usersProfileHandler  from './api/users/profile.js';
 import friendsIndexHandler  from './api/friends/index.js';
 import friendsRequestHandler from './api/friends/request.js';
 import friendsRequestsHandler from './api/friends/requests.js';
-import friendsByIdHandler   from './api/friends/[friendId].js';
-import friendsRequestByIdHandler from './api/friends/[requestId].js';
+import friendsByIdHandler   from './api/friends/[id].js';
 
 import convsIndexHandler    from './api/conversations/index.js';
 import convsMessagesHandler from './api/conversations/[convId]/messages.js';
@@ -96,11 +95,11 @@ app.all('/api/users/search',   wrap(usersSearchHandler));
 app.all('/api/users/profile',  wrap(usersProfileHandler));
 
 // ── friends ──────────────────────────────────────────────────────────────────
-app.all('/api/friends/request',            wrap(friendsRequestHandler));
-app.all('/api/friends/requests',           wrap(friendsRequestsHandler));
-app.all('/api/friends/request/:requestId', wrapParams(friendsRequestByIdHandler, (r) => ({ requestId: r.params.requestId })));
-app.all('/api/friends',                    wrap(friendsIndexHandler));
-app.all('/api/friends/:friendId',          wrapParams(friendsByIdHandler, (r) => ({ friendId: r.params.friendId })));
+app.all('/api/friends/request',   wrap(friendsRequestHandler));
+app.all('/api/friends/requests',  wrap(friendsRequestsHandler));
+app.all('/api/friends/request/:id', wrapParams(friendsByIdHandler, (r) => ({ id: r.params.id })));
+app.all('/api/friends',           wrap(friendsIndexHandler));
+app.all('/api/friends/:id',       wrapParams(friendsByIdHandler, (r) => ({ id: r.params.id })));
 
 // ── conversations ─────────────────────────────────────────────────────────────
 app.all('/api/conversations', wrap(convsIndexHandler));
