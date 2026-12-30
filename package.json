@@ -8,11 +8,14 @@
     "dev:server": "tsx watch server.ts",
     "dev:all": "concurrently -n vite,api -c cyan,yellow \"npm run dev\" \"npm run dev:server\"",
     "build": "vite build",
+    "build:netlify": "vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
+    "migrate": "tsx scripts/migrate.ts",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0"
   },
   "dependencies": {
+    "@netlify/functions": "^7.1.1",
     "@supabase/supabase-js": "^2.121.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/express": "^5.0.6",
@@ -33,6 +36,7 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-hot-toast": "^2.4.1",
+    "serverless-http": "^4.0.0",
     "uuid": "^14.0.3",
     "zustand": "^4.5.0"
   },
