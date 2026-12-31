@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth } from '../../../../../_lib/auth';
-import { getDB } from '../../../../../_lib/db';
-import { triggerConv } from '../../../../../_lib/pusherServer';
+import { requireAuth } from '../../../../../_lib/auth.js';
+import { getDB } from '../../../../../_lib/db.js';
+import { triggerConv } from '../../../../../_lib/pusherServer.js';
 
 interface Reaction { emoji: string; user_id: string; }
 

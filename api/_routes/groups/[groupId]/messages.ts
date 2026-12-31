@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth } from '../../../_lib/auth';
-import { getDB } from '../../../_lib/db';
-import { triggerGroup } from '../../../_lib/pusherServer';
-import { uploadToCloudinary } from '../../../_lib/upload';
+import { requireAuth } from '../../../_lib/auth.js';
+import { getDB } from '../../../_lib/db.js';
+import { triggerGroup } from '../../../_lib/pusherServer.js';
+import { uploadToCloudinary } from '../../../_lib/upload.js';
 import { v4 as uuidv4 } from 'uuid';
 
 const PAGE_SIZE = 40;

@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getDB } from './db';
+import { getDB } from './db.js';
 
 const JWT_SECRET = process.env.JWT_SECRET!;
 if (!JWT_SECRET) console.error('JWT_SECRET is not set');

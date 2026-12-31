@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth } from '../../_lib/auth';
-import { getPusherServer } from '../../_lib/pusherServer';
-import { getDB } from '../../_lib/db';
+import { requireAuth } from '../../_lib/auth.js';
+import { getPusherServer } from '../../_lib/pusherServer.js';
+import { getDB } from '../../_lib/db.js';
 
 /**
  * POST /api/calls/signal
