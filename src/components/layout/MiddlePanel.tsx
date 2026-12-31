@@ -20,7 +20,7 @@ export default function MiddlePanel() {
   };
 
   return (
-    <div className="w-72 flex-shrink-0 flex flex-col h-full glass-panel">
+    <div className="w-72 flex-shrink-0 flex flex-col h-full min-h-0 glass-panel">
       {content[activeSection] || null}
     </div>
   );

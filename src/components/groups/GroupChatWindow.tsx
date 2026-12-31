@@ -185,9 +185,10 @@ export default function GroupChatWindow() {
 
   if (!activeGroupId || !group) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center bg-surface-50 dark:bg-surface-950 text-surface-400">
-        <div className="w-16 h-16 bg-brand-500/10 rounded-2xl flex items-center justify-center mb-4">
-          <Users size={32} className="text-brand-500" />
+      <div className="flex-1 flex flex-col items-center justify-center glass-chat text-white/40 min-h-0">
+        <div className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4"
+          style={{ background: 'rgba(99,102,241,0.15)', boxShadow: '0 0 24px rgba(99,102,241,0.2)' }}>
+          <Users size={32} className="text-brand-400" />
         </div>
         <p className="text-sm font-medium">Select a group</p>
         <p className="text-xs mt-1">Choose from your groups on the left</p>
@@ -198,18 +199,19 @@ export default function GroupChatWindow() {
   const isAdmin = group.members.some((m) => m.user._id === user?._id && m.role === 'admin');
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-surface-50 dark:bg-surface-950 relative">
+    <div className="flex-1 flex flex-col min-h-0 glass-chat relative">
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3 bg-white dark:bg-surface-900 border-b border-surface-200 dark:border-surface-700/50 flex-shrink-0">
-        <button className="md:hidden p-2 rounded-lg hover:bg-surface-100 dark:hover:bg-surface-800 text-surface-500"
+      <div className="flex items-center gap-3 px-4 py-3 glass-bar border-b border-glass flex-shrink-0">
+        <button className="md:hidden p-2 rounded-xl hover:bg-white/10 text-white/50 hover:text-white/90 transition-colors"
           onClick={() => { setActiveGroup(null); setMobilePanel('list'); }}>
           <ArrowLeft size={18} />
         </button>
-        <div className="w-9 h-9 bg-brand-500/15 rounded-xl flex items-center justify-center flex-shrink-0">
-          {group.avatar ? <img src={group.avatar} className="w-9 h-9 rounded-xl object-cover" alt={group.name} /> : <span className="text-brand-500 font-bold text-base">#</span>}
+        <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+          style={{ background: 'rgba(99,102,241,0.2)', border: '1px solid rgba(99,102,241,0.3)' }}>
+          {group.avatar ? <img src={group.avatar} className="w-9 h-9 rounded-xl object-cover" alt={group.name} /> : <span className="text-brand-400 font-bold text-base">#</span>}
         </div>
         <div className="flex-1 min-w-0">
-          <div className="text-sm font-semibold text-surface-900 dark:text-surface-50">{group.name}</div>
+          <div className="text-sm font-semibold text-white/90">{group.name}</div>
           <div className="text-xs text-surface-400">
             {typingUsers.length > 0 ? `${typingUsers[0]} is typing…` : `${group.members.length} members`}
           </div>
@@ -221,7 +223,7 @@ export default function GroupChatWindow() {
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2" onScroll={handleScroll}>
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-2" onScroll={handleScroll}>
         {hasMore && (
           <div className="flex justify-center py-2">
             <button onClick={() => handleScroll({ currentTarget: { scrollTop: 0 } } as React.UIEvent<HTMLDivElement>)}
@@ -328,7 +330,7 @@ export default function GroupChatWindow() {
       {/* Reply/edit preview */}
       <AnimatePresence>
         {(replyTo || editingMsg) && (
-          <motion.div className="px-4 py-2 bg-white dark:bg-surface-900 border-t border-surface-200 dark:border-surface-700/50 flex items-start gap-3"
+          <motion.div className="px-4 py-2 glass-bar border-t border-glass flex items-start gap-3"
             initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}>
             <div className="flex-1">
               <div className="text-xs font-medium text-brand-500 mb-0.5">
@@ -345,15 +347,15 @@ export default function GroupChatWindow() {
       </AnimatePresence>
 
       {/* Input */}
-      <div className="px-4 py-3 bg-white dark:bg-surface-900 border-t border-surface-200 dark:border-surface-700/50 flex items-end gap-2 flex-shrink-0">
+      <div className="px-4 py-3 glass-bar border-t border-glass flex items-end gap-2 flex-shrink-0">
         <input ref={fileRef} type="file" className="hidden" onChange={handleFileUpload} />
         <button onClick={() => fileRef.current?.click()}
-          className="p-2.5 rounded-xl text-surface-500 hover:bg-surface-100 dark:hover:bg-surface-800 transition-colors flex-shrink-0">
+          className="p-2.5 rounded-xl text-white/40 hover:text-white/80 hover:bg-white/5 transition-colors flex-shrink-0">
           <Paperclip size={18} />
         </button>
         <textarea
           ref={inputRef}
-          className="flex-1 resize-none bg-surface-50 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 text-surface-900 dark:text-surface-50 placeholder-surface-400 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/50 focus:border-brand-500 transition-all max-h-32"
+          className="flex-1 resize-none input max-h-32"
           placeholder="Message group…"
           rows={1}
           value={text}

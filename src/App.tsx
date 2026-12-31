@@ -35,36 +35,43 @@ function MainContent() {
   const chatPane = activeGroupId ? <GroupChatWindow /> : <ChatWindow />;
 
   return (
-    <div className="flex h-full w-full relative">
-      {/* Ambient orbs behind everything */}
-      <div className="orb w-[600px] h-[600px] -top-48 -left-48 pointer-events-none z-0"
-        style={{ background: 'radial-gradient(circle, rgba(99,102,241,0.15), transparent)' }} />
-      <div className="orb w-[500px] h-[500px] -bottom-32 -right-32 pointer-events-none z-0"
-        style={{ background: 'radial-gradient(circle, rgba(139,92,246,0.12), transparent)' }} />
+    <div className="flex h-full w-full overflow-hidden relative">
+      {/* Ambient orbs — absolutely positioned, behind content, never affect layout */}
+      <div
+        className="pointer-events-none fixed inset-0 z-0"
+        aria-hidden="true"
+      >
+        <div className="absolute top-0 left-0 w-[600px] h-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full"
+          style={{ background: 'radial-gradient(circle, rgba(99,102,241,0.15), transparent)', filter: 'blur(80px)' }} />
+        <div className="absolute bottom-0 right-0 w-[500px] h-[500px] translate-x-1/3 translate-y-1/3 rounded-full"
+          style={{ background: 'radial-gradient(circle, rgba(139,92,246,0.12), transparent)', filter: 'blur(80px)' }} />
+      </div>
 
-      {/* Desktop layout */}
-      <div className="hidden md:flex h-full w-full relative z-10">
+      {/* Desktop layout — three columns, all full height, no overflow */}
+      <div className="hidden md:flex h-full w-full relative z-10 min-h-0">
         <Sidebar />
         <MiddlePanel />
-        {chatPane}
+        <div className="flex-1 flex flex-col min-h-0 min-w-0">
+          {chatPane}
+        </div>
       </div>
 
       {/* Mobile layout */}
-      <div className="flex md:hidden h-full w-full flex-col relative z-10">
-        <div className="flex-1 overflow-hidden relative">
+      <div className="flex md:hidden h-full w-full flex-col relative z-10 min-h-0">
+        <div className="flex-1 overflow-hidden relative min-h-0">
           <AnimatePresence initial={false} mode="wait">
             {mobilePanel === 'sidebar' && (
-              <motion.div key="sidebar" className="absolute inset-0"
+              <motion.div key="sidebar" className="absolute inset-0 flex flex-col"
                 initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }}
                 transition={{ type: 'spring', stiffness: 300, damping: 30 }}>
                 <Sidebar compact />
-                <div className="flex-1 overflow-y-auto">
+                <div className="flex-1 overflow-y-auto min-h-0">
                   <MiddlePanel />
                 </div>
               </motion.div>
             )}
             {mobilePanel === 'list' && (
-              <motion.div key="list" className="absolute inset-0 bg-surface-50 dark:bg-surface-900"
+              <motion.div key="list" className="absolute inset-0"
                 initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }}
                 transition={{ type: 'spring', stiffness: 300, damping: 30 }}>
                 <MiddlePanel />
@@ -160,19 +167,31 @@ export default function App() {
           },
         }}
       />
-      <AnimatePresence mode="wait">
-        {!user ? (
-          <motion.div key="auth" className="h-full"
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <AuthPage />
-          </motion.div>
-        ) : (
-          <motion.div key="app" className="h-full"
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <MainContent />
-          </motion.div>
-        )}
-      </AnimatePresence>
+
+      {/* Full-height container that AnimatePresence children can fill */}
+      <div className="h-full w-full overflow-hidden">
+        <AnimatePresence mode="wait">
+          {!user ? (
+            <motion.div
+              key="auth"
+              className="absolute inset-0"
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+            >
+              <AuthPage />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="app"
+              className="absolute inset-0"
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+            >
+              <MainContent />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
 
       {/* Incoming call notification */}
       <AnimatePresence>

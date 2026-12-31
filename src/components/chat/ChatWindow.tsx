@@ -278,7 +278,7 @@ export default function ChatWindow() {
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full glass-chat relative" onClick={() => setContextMenu(null)}>
+    <div className="flex-1 flex flex-col min-h-0 glass-chat relative" onClick={() => setContextMenu(null)}>
       {/* Header */}
       <div className="flex items-center gap-3 px-4 py-3 glass-bar border-b border-glass flex-shrink-0">
         <button
@@ -359,7 +359,7 @@ export default function ChatWindow() {
       {/* Messages */}
       <div
         ref={listRef}
-        className="flex-1 overflow-y-auto px-4 py-4 space-y-2"
+        className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-2"
         onScroll={handleScroll}
       >
         {hasMore && (
