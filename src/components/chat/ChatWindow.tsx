@@ -12,12 +12,11 @@ import Avatar from '../layout/Avatar';
 import { formatMessageTime } from '../../lib/utils';
 import type { Message, Conversation, User } from '../../types';
 import Spinner from '../layout/Spinner';
-import CallModal, { type CallState } from '../call/CallModal';
 
 const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎉'];
 
 export default function ChatWindow() {
-  const { user, activeConvId, conversations, updateConversation, setMobilePanel, setActiveConv } = useAppStore();
+  const { user, activeConvId, conversations, updateConversation, setMobilePanel, setActiveConv, setPendingCall } = useAppStore();
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -33,7 +32,6 @@ export default function ChatWindow() {
   const [reactionPickerFor, setReactionPickerFor] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
-  const [activeCall, setActiveCall] = useState<CallState | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -235,7 +233,7 @@ export default function ChatWindow() {
 
   function startCall(type: 'voice' | 'video') {
     if (!otherUser || !activeConvId) return;
-    setActiveCall({
+    setPendingCall({
       type,
       convId: activeConvId,
       remoteUser: { id: otherUser._id, name: otherUser.name, avatar: otherUser.avatar },
@@ -616,11 +614,7 @@ export default function ChatWindow() {
         )}
       </AnimatePresence>
       {/* Active call */}
-      <AnimatePresence>
-        {activeCall && (
-          <CallModal call={activeCall} onClose={() => setActiveCall(null)} />
-        )}
-      </AnimatePresence>
+      {/* Active call is handled globally in App.tsx */}
     </div>
   );
 }

@@ -1,10 +1,14 @@
 import Pusher from 'pusher-js';
+import type {
+  ChannelAuthorizationRequestParams,
+  ChannelAuthorizationCallback,
+} from 'pusher-js';
 
 let pusherInstance: Pusher | null = null;
 
 export function getPusher(): Pusher {
   if (!pusherInstance) {
-    const key = import.meta.env.VITE_PUSHER_KEY || '';
+    const key     = import.meta.env.VITE_PUSHER_KEY || '';
     const cluster = import.meta.env.VITE_PUSHER_CLUSTER || 'ap2';
 
     if (!key) {
@@ -13,13 +17,30 @@ export function getPusher(): Pusher {
 
     pusherInstance = new Pusher(key, {
       cluster,
-      authEndpoint: '/api/pusher/auth',
-      auth: {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('nnp_token') || ''}`,
+      forceTLS: true,
+      // Custom channel authorization that always uses the latest JWT from localStorage
+      channelAuthorization: {
+        customHandler: (
+          params: ChannelAuthorizationRequestParams,
+          callback: ChannelAuthorizationCallback,
+        ) => {
+          const token = localStorage.getItem('nnp_token') || '';
+          fetch('/api/pusher/auth', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              Authorization: `Bearer ${token}`,
+            },
+            body: new URLSearchParams({
+              socket_id:    params.socketId,
+              channel_name: params.channelName,
+            }),
+          })
+            .then((r) => r.json())
+            .then((data) => callback(null, data))
+            .catch((err) => callback(new Error(String(err)), null));
         },
       },
-      forceTLS: true,
     });
   }
   return pusherInstance;

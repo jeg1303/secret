@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { AuthUser, ActiveSection, Conversation, Group, Message } from '../types';
+import type { CallState } from '../components/call/CallModal';
 
 interface AppState {
   // Auth
@@ -39,6 +40,10 @@ interface AppState {
   mobilePanel: 'sidebar' | 'list' | 'chat';
   setMobilePanel: (p: 'sidebar' | 'list' | 'chat') => void;
 
+  // Global call state — ChatWindow writes, App.tsx reads
+  pendingCall: CallState | null;
+  setPendingCall: (c: CallState | null) => void;
+
   // Unread counts
   totalUnread: number;
   setTotalUnread: (n: number) => void;
@@ -57,12 +62,11 @@ export const useAppStore = create<AppState>()(
       clearAuth: () => {
         localStorage.removeItem('nnp_token');
         localStorage.removeItem('nnp_user');
-        set({ user: null, token: null, activeConvId: null, activeGroupId: null });
+        set({ user: null, token: null, activeConvId: null, activeGroupId: null, pendingCall: null });
       },
 
       theme: 'dark',
-      toggleTheme: () =>
-        set((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' })),
+      toggleTheme: () => set((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' })),
       setTheme: (t) => set({ theme: t }),
 
       activeSection: 'chats',
@@ -99,6 +103,9 @@ export const useAppStore = create<AppState>()(
 
       mobilePanel: 'sidebar',
       setMobilePanel: (p) => set({ mobilePanel: p }),
+
+      pendingCall: null,
+      setPendingCall: (c) => set({ pendingCall: c }),
 
       totalUnread: 0,
       setTotalUnread: (n) => set({ totalUnread: n }),

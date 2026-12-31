@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Toaster } from 'react-hot-toast';
 import toast from 'react-hot-toast';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -13,7 +13,7 @@ import { callsApi } from './lib/api';
 import { getPusher } from './lib/pusher';
 import type { AuthUser } from './types';
 import IncomingCall from './components/call/IncomingCall';
-import CallModal, { type CallState } from './components/call/CallModal';
+import CallModal, { type CallState, type CallSignal } from './components/call/CallModal';
 
 function MainContent() {
   const {
@@ -93,9 +93,18 @@ function MainContent() {
 }
 
 export default function App() {
-  const { user, token, setAuth, theme } = useAppStore();
+  const { user, token, setAuth, theme, pendingCall, setPendingCall } = useAppStore();
   const [incomingCall, setIncomingCall] = useState<CallState | null>(null);
   const [activeCall, setActiveCall]     = useState<CallState | null>(null);
+  const callSignalRef = useRef<((sig: CallSignal) => void) | null>(null);
+
+  // When ChatWindow sets pendingCall, promote it to activeCall
+  useEffect(() => {
+    if (pendingCall) {
+      setActiveCall(pendingCall);
+      setPendingCall(null);
+    }
+  }, [pendingCall]);
 
   // Restore session
   useEffect(() => {
@@ -125,6 +134,7 @@ export default function App() {
     });
     userChannel.bind('call-signal', (data: { from: { id: string; name: string }; type: string; payload: unknown; convId: string; callType: 'voice' | 'video' }) => {
       if (data.type === 'call-offer') {
+        // Incoming call — show the notification
         setIncomingCall({
           type: data.callType ?? 'voice',
           convId: data.convId,
@@ -132,6 +142,9 @@ export default function App() {
           direction: 'incoming',
           offer: data.payload as RTCSessionDescriptionInit,
         });
+      } else {
+        // answer / ice-candidate / call-end — forward to active CallModal
+        callSignalRef.current?.({ type: data.type, payload: data.payload });
       }
     });
 
@@ -210,7 +223,7 @@ export default function App() {
       {/* Active call modal */}
       <AnimatePresence>
         {activeCall && (
-          <CallModal call={activeCall} onClose={() => setActiveCall(null)} />
+          <CallModal call={activeCall} onClose={() => setActiveCall(null)} onSignalRef={callSignalRef} />
         )}
       </AnimatePresence>
     </>

@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, Volume2 } from 'lucide-react';
 import { callsApi } from '../../lib/api';
-import { getPusher } from '../../lib/pusher';
 import { useAppStore } from '../../store/useAppStore';
 import toast from 'react-hot-toast';
 import Avatar from '../layout/Avatar';
@@ -17,9 +16,17 @@ export interface CallState {
   offer?: RTCSessionDescriptionInit;
 }
 
+/** Signals forwarded from App.tsx → CallModal via the onSignal callback */
+export interface CallSignal {
+  type: string;
+  payload: unknown;
+}
+
 interface Props {
   call: CallState;
   onClose: () => void;
+  /** Signals forwarded from App.tsx — no Pusher subscription needed inside CallModal */
+  onSignalRef: React.MutableRefObject<((sig: CallSignal) => void) | null>;
 }
 
 const ICE_SERVERS = {
@@ -29,7 +36,7 @@ const ICE_SERVERS = {
   ],
 };
 
-export default function CallModal({ call, onClose }: Props) {
+export default function CallModal({ call, onClose, onSignalRef }: Props) {
   const myUserId = useAppStore((s) => s.user?._id);
   const [status, setStatus] = useState<'ringing' | 'connecting' | 'connected' | 'ended'>(
     call.direction === 'outgoing' ? 'ringing' : 'connecting'
@@ -43,17 +50,14 @@ export default function CallModal({ call, onClose }: Props) {
   const remoteRef    = useRef<HTMLVideoElement>(null);
   const localStream  = useRef<MediaStream | null>(null);
   const timerRef     = useRef<ReturnType<typeof setInterval> | null>(null);
-  const channelRef   = useRef<ReturnType<typeof getPusher>['subscribe'] extends (...a: any[]) => infer R ? R : never | null>(null as any);
 
   const cleanup = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
     localStream.current?.getTracks().forEach((t) => t.stop());
     pcRef.current?.close();
-    if (channelRef.current && myUserId) {
-      channelRef.current.unbind_all();
-      getPusher().unsubscribe(`private-user-${myUserId}`);
-    }
-  }, [myUserId]);
+    // Clear the signal handler ref so App.tsx stops forwarding
+    if (onSignalRef) onSignalRef.current = null;
+  }, [onSignalRef]);
 
   const endCall = useCallback(async (notify = true) => {
     setStatus('ended');
@@ -105,7 +109,6 @@ export default function CallModal({ call, onClose }: Props) {
     let mounted = true;
 
     async function init() {
-      // Get local media
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: true,
@@ -118,7 +121,6 @@ export default function CallModal({ call, onClose }: Props) {
         stream.getTracks().forEach((t) => pc.addTrack(t, stream));
 
         if (call.direction === 'outgoing') {
-          // Create and send offer
           const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
           await callsApi.signal({
@@ -129,7 +131,6 @@ export default function CallModal({ call, onClose }: Props) {
             callType: call.type,
           });
         } else if (call.offer) {
-          // Received offer — set remote, create answer
           await pc.setRemoteDescription(call.offer);
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
@@ -143,31 +144,30 @@ export default function CallModal({ call, onClose }: Props) {
           setStatus('connecting');
         }
       } catch (err) {
+        console.error('Call init error:', err);
         toast.error('Could not access camera/microphone');
-        endCall(true);
+        if (mounted) endCall(true);
+        return;
       }
 
       if (!mounted) return;
 
-      // Listen for signaling on OUR own private channel
-      if (myUserId) {
-        const pusher = getPusher();
-        const ch = pusher.subscribe(`private-user-${myUserId}`);
-        channelRef.current = ch as any;
-        ch.bind('call-signal', async (data: { from: { id: string }; type: string; payload: unknown }) => {
-          if (data.from.id !== call.remoteUser.id) return;
-          const pc = pcRef.current;
-          if (!pc) return;
-
-          if (data.type === 'answer' && data.payload) {
-            await pc.setRemoteDescription(data.payload as RTCSessionDescriptionInit);
-          } else if (data.type === 'ice-candidate' && data.payload) {
-            await pc.addIceCandidate(data.payload as RTCIceCandidateInit).catch(() => {});
-          } else if (data.type === 'call-end' || data.type === 'call-reject') {
+      // Register signal handler with App.tsx — no extra Pusher subscription needed
+      onSignalRef.current = async (sig: CallSignal) => {
+        const pc = pcRef.current;
+        if (!pc) return;
+        try {
+          if (sig.type === 'answer' && sig.payload) {
+            await pc.setRemoteDescription(sig.payload as RTCSessionDescriptionInit);
+          } else if (sig.type === 'ice-candidate' && sig.payload) {
+            await pc.addIceCandidate(sig.payload as RTCIceCandidateInit).catch(() => {});
+          } else if (sig.type === 'call-end' || sig.type === 'call-reject') {
             endCall(false);
           }
-        });
-      }
+        } catch (e) {
+          console.error('Signal handling error:', e);
+        }
+      };
     }
 
     init();
