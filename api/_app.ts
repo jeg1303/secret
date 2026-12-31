@@ -1,0 +1,146 @@
+/**
+ * Shared Express app wrapping all API route handlers.
+ * Used by:
+ *   - api/[...route].ts        (Vercel single catch-all serverless function)
+ *   - netlify/functions/api.ts (Netlify serverless function)
+ *   - server.ts                (Local dev server)
+ */
+
+import express from 'express';
+import type { Request, Response } from 'express';
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+
+// ── handler imports ──────────────────────────────────────────────────────────
+import signupHandler         from './_routes/auth/signup.js';
+import loginHandler          from './_routes/auth/login.js';
+import logoutHandler         from './_routes/auth/logout.js';
+import meHandler             from './_routes/auth/me.js';
+import forgotPasswordHandler from './_routes/auth/forgot-password.js';
+
+import usersSearchHandler  from './_routes/users/search.js';
+import usersProfileHandler from './_routes/users/profile.js';
+
+import friendsIndexHandler    from './_routes/friends/index.js';
+import friendsRequestHandler  from './_routes/friends/request.js';
+import friendsRequestsHandler from './_routes/friends/requests.js';
+import friendsByIdHandler     from './_routes/friends/[id].js';
+
+import convsIndexHandler    from './_routes/conversations/index.js';
+import convsMessagesHandler from './_routes/conversations/[convId]/messages.js';
+import convsMsgByIdHandler  from './_routes/conversations/[convId]/messages/[msgId].js';
+import convsMsgReactHandler from './_routes/conversations/[convId]/messages/[msgId]/react.js';
+import convsSeenHandler     from './_routes/conversations/[convId]/seen.js';
+import convsTypingHandler   from './_routes/conversations/[convId]/typing.js';
+import convsSearchHandler   from './_routes/conversations/[convId]/search.js';
+
+import groupsIndexHandler      from './_routes/groups/index.js';
+import groupsByIdHandler       from './_routes/groups/[groupId]/index.js';
+import groupsMessagesHandler   from './_routes/groups/[groupId]/messages.js';
+import groupsMsgByIdHandler    from './_routes/groups/[groupId]/messages/[msgId].js';
+import groupsMsgReactHandler   from './_routes/groups/[groupId]/messages/[msgId]/react.js';
+import groupsMembersHandler    from './_routes/groups/[groupId]/members.js';
+import groupsMemberByIdHandler from './_routes/groups/[groupId]/members/[userId].js';
+import groupsLeaveHandler      from './_routes/groups/[groupId]/leave.js';
+
+import callSignalHandler from './_routes/calls/signal.js';
+import pusherAuthHandler from './_routes/pusher/auth.js';
+
+// ── adapter: Express req/res → VercelRequest/VercelResponse ──────────────────
+type Handler = (req: VercelRequest, res: VercelResponse) => Promise<unknown>;
+
+function wrap(handler: Handler) {
+  return (req: Request, res: Response) =>
+    handler(req as unknown as VercelRequest, res as unknown as VercelResponse);
+}
+
+/**
+ * Wrap a Vercel handler and inject route params into req.query.
+ * Uses a Proxy so we never mutate the read-only Express req.query getter.
+ */
+function wrapParams(handler: Handler, getParams: (req: Request) => Record<string, string>) {
+  return (req: Request, res: Response) => {
+    const extraParams = getParams(req);
+    const fakeQuery = new Proxy(req.query as Record<string, unknown>, {
+      get(target, key: string) {
+        return extraParams[key] ?? target[key];
+      },
+    });
+    const fakeReq = new Proxy(req as unknown as VercelRequest, {
+      get(target, key: string) {
+        if (key === 'query') return fakeQuery;
+        return (target as unknown as Record<string, unknown>)[key];
+      },
+    });
+    return handler(fakeReq, res as unknown as VercelResponse);
+  };
+}
+
+// ── Express app ───────────────────────────────────────────────────────────────
+const app = express();
+
+// Skip body-parser when Vercel/serverless runtime already parsed req.body
+const jsonParser = express.json();
+const urlencodedParser = express.urlencoded({ extended: true });
+app.use((req, res, next) => {
+  if (req.body !== undefined) return next();
+  jsonParser(req, res, next);
+});
+app.use((req, res, next) => {
+  if (req.body !== undefined) return next();
+  urlencodedParser(req, res, next);
+});
+
+// ── health check ─────────────────────────────────────────────────────────────
+app.get('/api/health', (_req, res) => {
+  res.json({
+    ok: true,
+    db: !!process.env.DATABASE_URL,
+    jwt: !!process.env.JWT_SECRET,
+    pusher: !!process.env.PUSHER_KEY,
+  });
+});
+
+// ── auth ─────────────────────────────────────────────────────────────────────
+app.all('/api/auth/signup',          wrap(signupHandler));
+app.all('/api/auth/login',           wrap(loginHandler));
+app.all('/api/auth/logout',          wrap(logoutHandler));
+app.all('/api/auth/me',              wrap(meHandler));
+app.all('/api/auth/forgot-password', wrap(forgotPasswordHandler));
+
+// ── users ────────────────────────────────────────────────────────────────────
+app.all('/api/users/search',  wrap(usersSearchHandler));
+app.all('/api/users/profile', wrap(usersProfileHandler));
+
+// ── friends ──────────────────────────────────────────────────────────────────
+app.all('/api/friends/request',     wrap(friendsRequestHandler));
+app.all('/api/friends/requests',    wrap(friendsRequestsHandler));
+app.all('/api/friends/request/:id', wrapParams(friendsByIdHandler, (r) => ({ id: String(r.params.id) })));
+app.all('/api/friends',             wrap(friendsIndexHandler));
+app.all('/api/friends/:id',         wrapParams(friendsByIdHandler, (r) => ({ id: String(r.params.id) })));
+
+// ── conversations ─────────────────────────────────────────────────────────────
+app.all('/api/conversations',                               wrap(convsIndexHandler));
+app.all('/api/conversations/:convId/messages/:msgId/react', wrapParams(convsMsgReactHandler, (r) => ({ convId: String(r.params.convId), msgId: String(r.params.msgId) })));
+app.all('/api/conversations/:convId/messages/:msgId',       wrapParams(convsMsgByIdHandler,  (r) => ({ convId: String(r.params.convId), msgId: String(r.params.msgId) })));
+app.all('/api/conversations/:convId/messages',              wrapParams(convsMessagesHandler, (r) => ({ convId: String(r.params.convId) })));
+app.all('/api/conversations/:convId/seen',                  wrapParams(convsSeenHandler,     (r) => ({ convId: String(r.params.convId) })));
+app.all('/api/conversations/:convId/typing',                wrapParams(convsTypingHandler,   (r) => ({ convId: String(r.params.convId) })));
+app.all('/api/conversations/:convId/search',                wrapParams(convsSearchHandler,   (r) => ({ convId: String(r.params.convId) })));
+
+// ── groups ────────────────────────────────────────────────────────────────────
+app.all('/api/groups',                                 wrap(groupsIndexHandler));
+app.all('/api/groups/:groupId/messages/:msgId/react',  wrapParams(groupsMsgReactHandler,   (r) => ({ groupId: String(r.params.groupId), msgId: String(r.params.msgId) })));
+app.all('/api/groups/:groupId/messages/:msgId',        wrapParams(groupsMsgByIdHandler,    (r) => ({ groupId: String(r.params.groupId), msgId: String(r.params.msgId) })));
+app.all('/api/groups/:groupId/messages',               wrapParams(groupsMessagesHandler,   (r) => ({ groupId: String(r.params.groupId) })));
+app.all('/api/groups/:groupId/members/:userId',        wrapParams(groupsMemberByIdHandler, (r) => ({ groupId: String(r.params.groupId), userId: String(r.params.userId) })));
+app.all('/api/groups/:groupId/members',                wrapParams(groupsMembersHandler,    (r) => ({ groupId: String(r.params.groupId) })));
+app.all('/api/groups/:groupId/leave',                  wrapParams(groupsLeaveHandler,      (r) => ({ groupId: String(r.params.groupId) })));
+app.all('/api/groups/:groupId',                        wrapParams(groupsByIdHandler,       (r) => ({ groupId: String(r.params.groupId) })));
+
+// ── calls ─────────────────────────────────────────────────────────────────────
+app.all('/api/calls/signal', wrap(callSignalHandler));
+
+// ── pusher ────────────────────────────────────────────────────────────────────
+app.all('/api/pusher/auth', wrap(pusherAuthHandler));
+
+export default app;
