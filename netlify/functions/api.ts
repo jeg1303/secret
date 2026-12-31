@@ -73,6 +73,16 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// health check
+app.get('/api/health', (_req, res) => {
+  res.json({
+    ok: true,
+    db: !!process.env.DATABASE_URL,
+    jwt: !!process.env.JWT_SECRET,
+    pusher: !!process.env.PUSHER_KEY,
+  });
+});
+
 // auth
 app.all('/api/auth/signup',          wrap(signupHandler));
 app.all('/api/auth/login',           wrap(loginHandler));

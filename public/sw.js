@@ -1,4 +1,4 @@
-const CACHE = 'nnp-v2';
+const CACHE = 'nnp-v3';
 const PRECACHE = ['/'];
 
 self.addEventListener('install', (e) => {
@@ -18,16 +18,14 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
 
-  // Skip everything that isn't a plain GET navigation/asset request
+  // Skip: non-GET, extensions, localhost (dev), API calls, external domains
   if (e.request.method !== 'GET') return;
-
-  // Skip Vite dev-server internals, HMR, WebSocket upgrades
+  if (url.protocol !== 'https:' && url.hostname !== 'localhost') return;
   if (url.hostname === 'localhost') return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.netlify/')) return;
+  if (!url.hostname.includes(self.location.hostname)) return;
 
-  // Skip API calls
-  if (url.pathname.startsWith('/api/')) return;
-
-  // Skip Pusher, fonts, external resources
+  // Only cache same-origin static assets
   if (!url.pathname.match(/\.(js|css|html|png|svg|ico|webp|woff2?)$/) && url.pathname !== '/') return;
 
   e.respondWith(
@@ -37,13 +35,16 @@ self.addEventListener('fetch', (e) => {
 
       try {
         const response = await fetch(e.request);
-        // Only cache successful, non-opaque, same-origin responses
-        if (response.ok && response.type === 'basic') {
+        // Only cache same-origin, successful, non-opaque responses
+        if (
+          response.ok &&
+          response.type === 'basic' &&
+          e.request.url.startsWith(self.location.origin)
+        ) {
           cache.put(e.request, response.clone());
         }
         return response;
       } catch {
-        // Offline fallback for navigations
         if (e.request.mode === 'navigate') {
           const fallback = await cache.match('/');
           return fallback ?? Response.error();
@@ -54,7 +55,6 @@ self.addEventListener('fetch', (e) => {
   );
 });
 
-// Push notifications
 self.addEventListener('push', (e) => {
   const data = e.data?.json() ?? { title: 'New message', body: '' };
   e.waitUntil(
