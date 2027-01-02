@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { getRawSql } from './db.js';
 
 let configured = false;
