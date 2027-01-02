@@ -180,7 +180,7 @@ function InnerApp() {
   }, [activeCall]);
 
   useEffect(() => {
-    document.title = totalUnread > 0 ? `(${totalUnread}) Naanga Naalu Peru` : 'Naanga Naalu Peru';
+    document.title = totalUnread > 0 ? `(${totalUnread}) NIRO` : 'NIRO';
   }, [totalUnread]);
 
   useEffect(() => {

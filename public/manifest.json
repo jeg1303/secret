@@ -1,7 +1,7 @@
 {
-  "name": "Naanga Naalu Peru",
-  "short_name": "NNP",
-  "description": "Private messaging, voice & video calls for your inner circle",
+  "name": "NIRO",
+  "short_name": "NIRO",
+  "description": "Private messaging, voice & video calls",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -13,7 +13,7 @@
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ],
   "shortcuts": [
-    { "name": "Open Chats", "url": "/", "description": "Go to your chats" }
+    { "name": "Open NIRO Chats", "url": "/", "description": "Go to your chats" }
   ],
   "categories": ["social", "communication"]
 }

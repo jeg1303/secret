@@ -313,8 +313,8 @@ export default function SettingsPanel() {
             <div className="flex items-start gap-3 px-4 py-3">
               <Info size={18} className="text-white/40 flex-shrink-0 mt-0.5" />
               <div>
-                <div className="text-sm font-medium text-white">Naanga Naalu Peru</div>
-                <div className="text-xs text-white/45 mt-0.5">Version 2.2.0 • Dark Black</div>
+                <div className="text-sm font-medium text-white">NIRO</div>
+                <div className="text-xs text-white/45 mt-0.5">Version 3.0.0</div>
               </div>
             </div>
           </div>

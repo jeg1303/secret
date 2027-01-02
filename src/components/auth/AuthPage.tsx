@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Eye, EyeOff, MessageCircle, Loader2, KeyRound } from 'lucide-react';
+import { Eye, EyeOff, Loader2, KeyRound } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { authApi, getErrorMessage } from '../../lib/api';
 import { useAppStore } from '../../store/useAppStore';
@@ -159,10 +159,14 @@ export default function AuthPage() {
       >
         {/* Logo */}
         <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl mb-3 bg-gradient-to-br from-brand-500 to-violet-600 shadow-glow-sm">
-            <MessageCircle size={28} className="text-white" />
+          <div className="inline-flex items-center justify-center mb-3">
+            <img
+              src="/icons/icon-192.png"
+              alt="NIRO logo"
+              className="w-20 h-20 rounded-2xl object-cover shadow-glow"
+            />
           </div>
-          <h1 className="text-2xl font-bold text-gradient">Naanga Naalu Peru</h1>
+          <h1 className="text-2xl font-extrabold tracking-wide text-gradient">NIRO</h1>
           <p className="text-sm text-white/45 mt-1">Private messaging, voice & video calls</p>
         </div>
 

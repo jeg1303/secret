@@ -85,11 +85,13 @@ export default function Sidebar({ compact = false }: SidebarProps) {
       {/* Logo */}
       <div className="px-4 py-4 border-b border-glass">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-gradient-to-br from-brand-500 to-violet-600 shadow-glow-sm">
-            <MessageCircle size={18} className="text-white" />
-          </div>
+          <img
+            src="/icons/icon-192.png"
+            alt="NIRO logo"
+            className="w-10 h-10 rounded-xl object-cover shadow-glow-sm flex-shrink-0"
+          />
           <div className="min-w-0">
-            <div className="text-sm font-bold text-gradient truncate">Naanga Naalu Peru</div>
+            <div className="text-base font-extrabold tracking-wide text-gradient truncate">NIRO</div>
             <div className="text-[11px] text-white/40">Private messaging</div>
           </div>
         </div>

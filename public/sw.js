@@ -1,4 +1,4 @@
-const CACHE = 'nnp-v7';
+const CACHE = 'niro-v8';
 const PRECACHE = ['/'];
 
 self.addEventListener('install', (e) => {
@@ -59,7 +59,7 @@ self.addEventListener('fetch', (e) => {
 
 // Real Web Push notifications (delivers to Android & iOS PWA even when app is closed!)
 self.addEventListener('push', (e) => {
-  let data = { title: 'Naanga Naalu Peru', body: 'You have a new notification', icon: '/icons/icon-192.png', tag: undefined, requireInteraction: false, data: {} };
+  let data = { title: 'NIRO', body: 'You have a new notification', icon: '/icons/icon-192.png', tag: undefined, requireInteraction: false, data: {} };
   try {
     if (e.data) data = { ...data, ...e.data.json() };
   } catch {

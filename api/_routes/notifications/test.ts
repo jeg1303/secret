@@ -9,7 +9,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!me) return;
 
   const result = await sendPushToUser(me.id, {
-    title: 'Naanga Naalu Peru',
+    title: 'NIRO',
     body: `Hey ${me.name}! Phone notifications are working 🎉`,
     tag: 'nnp-test-push',
     data: { kind: 'test' },

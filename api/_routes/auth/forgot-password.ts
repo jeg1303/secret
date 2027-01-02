@@ -46,7 +46,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           body: JSON.stringify({
             from: fromAddr,
             to: [user.email],
-            subject: 'Your password reset code – Naanga Naalu Peru',
+            subject: 'Your password reset code – NIRO',
             html: `<p>Hi ${user.name},</p><p>Your 6-digit password reset code is:</p><h2 style="letter-spacing:6px;font-family:monospace;">${code}</h2><p>This code expires in 15 minutes.</p>`,
           }),
         });
