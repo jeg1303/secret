@@ -3,6 +3,7 @@ import { X, FileText, Download, Clock, Image as ImageIcon, Mic } from 'lucide-re
 import toast from 'react-hot-toast';
 import api from '../../lib/api';
 import Spinner from '../layout/Spinner';
+import VoiceNotePlayer from './VoiceNotePlayer';
 
 interface MediaItem {
   _id: string;
@@ -127,9 +128,9 @@ export default function SharedMediaDrawer({ chatId, convType, disappearHours = 0
             audios.length === 0 ? <p className="text-center text-xs text-white/40 py-10">No voice notes yet</p> : (
               <div className="space-y-2.5">
                 {audios.map((a) => (
-                  <div key={a._id} className="p-2.5 rounded-xl bg-white/[0.05]">
-                    <p className="text-[10px] text-white/45 mb-1">{new Date(a.createdAt).toLocaleString()}</p>
-                    <audio controls src={a.fileUrl} className="w-full h-8" />
+                  <div key={a._id} className="p-2.5 rounded-2xl bg-white/[0.05]">
+                    <p className="text-[10px] text-white/45 mb-1.5">{new Date(a.createdAt).toLocaleString()}</p>
+                    <VoiceNotePlayer src={a.fileUrl} compact />
                   </div>
                 ))}
               </div>

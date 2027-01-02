@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Eye, EyeOff, Loader2, KeyRound } from 'lucide-react';
+import { Eye, EyeOff, Loader2, KeyRound, Sun, Moon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { authApi, getErrorMessage } from '../../lib/api';
 import { useAppStore } from '../../store/useAppStore';
+import NiroOrb from '../layout/NiroOrb';
 import type { AuthUser } from '../../types';
 
 type Mode = 'login' | 'signup' | 'forgot' | 'reset';
@@ -26,6 +27,8 @@ export default function AuthPage() {
   const [loading, setLoading] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const setAuth = useAppStore((s) => s.setAuth);
+  const theme = useAppStore((s) => s.theme);
+  const toggleTheme = useAppStore((s) => s.toggleTheme);
 
   const [form, setForm] = useState({
     name: '',
@@ -150,28 +153,46 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 relative overflow-y-auto bg-black">
+    <div
+      className="min-h-screen flex items-center justify-center p-4 relative overflow-y-auto"
+      style={{
+        paddingTop: 'max(1rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
+      }}
+    >
+      {/* Quick Glass Theme Switcher */}
+      <button
+        type="button"
+        onClick={toggleTheme}
+        title={theme === 'dark' ? 'Switch to Lavender Glass' : 'Switch to Dark Black Glass'}
+        className="glass-pill-btn fixed z-20 right-4 w-10 h-10 rounded-full flex items-center justify-center text-white"
+        style={{ top: 'max(1rem, env(safe-area-inset-top))' }}
+      >
+        {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+      </button>
+
       <motion.div
         className="relative w-full max-w-md my-auto py-4"
         initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25 }}
       >
-        {/* Logo */}
-        <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center mb-3">
+        {/* Hero Iridescent Glass Orb + Logo */}
+        <div className="text-center mb-5 flex flex-col items-center">
+          <div className="relative mb-2">
+            <NiroOrb size={108} />
             <img
               src="/icons/icon-192.png"
               alt="NIRO logo"
-              className="w-20 h-20 rounded-2xl object-cover shadow-glow"
+              className="w-9 h-9 rounded-xl object-cover absolute -bottom-1 -right-1 ring-2 ring-white/80 shadow-lg"
             />
           </div>
-          <h1 className="text-2xl font-extrabold tracking-wide text-gradient">NIRO</h1>
-          <p className="text-sm text-white/45 mt-1">Private messaging, voice & video calls</p>
+          <h1 className="text-3xl font-extrabold tracking-tight text-gradient">NIRO</h1>
+          <p className="text-sm text-white/55 mt-0.5">Private glass messaging, voice & video</p>
         </div>
 
-        {/* Card */}
-        <div className="card p-6 sm:p-7">
+        {/* Frosted Glass Card */}
+        <div className="card rounded-[30px] p-6 sm:p-7">
           {(mode === 'login' || mode === 'signup') && (
             <div className="flex p-1 rounded-xl mb-5 bg-white/[0.04] border border-white/[0.08]">
               {(['login', 'signup'] as const).map((m) => (

@@ -26,7 +26,10 @@ export default function MiddlePanel() {
   };
 
   return (
-    <div className="w-full md:w-72 flex-shrink-0 flex flex-col h-full min-h-0 glass-panel">
+    <div
+      className="w-full md:w-72 flex-shrink-0 flex flex-col h-full min-h-0 glass-panel md:!pt-0"
+      style={{ paddingTop: 'env(safe-area-inset-top)' }}
+    >
       <Suspense
         fallback={
           <div className="flex-1 flex items-center justify-center">

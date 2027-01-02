@@ -11,7 +11,9 @@ import { useAppStore } from '../../store/useAppStore';
 import api, { conversationsApi, groupsApi, callsApi, getErrorMessage } from '../../lib/api';
 import { getPusher } from '../../lib/pusher';
 import Avatar from '../layout/Avatar';
+import NiroOrb from '../layout/NiroOrb';
 import VoiceNoteRecorder from './VoiceNoteRecorder';
+import VoiceNotePlayer from './VoiceNotePlayer';
 import SharedMediaDrawer from './SharedMediaDrawer';
 import { fileSize, formatMessageTime } from '../../lib/utils';
 import {
@@ -30,7 +32,7 @@ const isAudioFile = (name?: string) => /voice-note|\.(webm|mp3|m4a|ogg|wav)$/i.t
 export default function ChatWindow() {
   const {
     user, activeConvId, conversations, groups, updateConversation, setMobilePanel,
-    setActiveConv, setPendingCall, openUserProfile, mutedIds,
+    setActiveConv, setActiveSection, setPendingCall, openUserProfile, mutedIds,
   } = useAppStore();
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
@@ -386,16 +388,68 @@ export default function ChatWindow() {
   }
 
   if (!activeConvId || !conv) {
+    const firstName = user?.name?.split(' ')[0] || 'there';
     return (
-      <div className="flex-1 flex flex-col items-center justify-center glass-chat text-surface-400 min-h-0">
-        <img
-          src="/icons/icon-192.png"
-          alt="NIRO"
-          className="w-20 h-20 rounded-2xl object-cover mb-4 opacity-90 shadow-glow"
-        />
-        <p className="text-base font-bold text-gradient tracking-wide">NIRO</p>
-        <p className="text-sm font-medium text-white/70 mt-1">Select a conversation</p>
-        <p className="text-xs mt-1 text-white/40">Choose from your chats on the left</p>
+      <div className="flex-1 flex flex-col items-center justify-center glass-chat px-6 py-8 min-h-0 overflow-y-auto">
+        <div className="w-full max-w-md flex flex-col items-center text-center">
+          <h2 className="text-3xl font-bold tracking-tight text-white">Hi {firstName},</h2>
+          <p className="text-sm text-white/55 mt-1.5 mb-6 max-w-xs">
+            Choose a conversation or jump straight into a private moment.
+          </p>
+
+          <NiroOrb size={146} className="mb-8" />
+
+          <div className="grid grid-cols-2 gap-3 w-full">
+            <button
+              onClick={() => { setActiveSection('friends'); setMobilePanel('list'); }}
+              className="glass-tile rounded-[24px] p-4 text-left flex flex-col gap-3"
+            >
+              <div className="w-9 h-9 rounded-full glass-pill-btn flex items-center justify-center text-brand-400">
+                <Phone size={16} />
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-white">Friends</div>
+                <div className="text-[11px] text-white/50">Call & connect</div>
+              </div>
+            </button>
+            <button
+              onClick={() => { setActiveSection('calls'); setMobilePanel('list'); }}
+              className="glass-tile rounded-[24px] p-4 text-left flex flex-col gap-3"
+            >
+              <div className="w-9 h-9 rounded-full glass-pill-btn flex items-center justify-center text-emerald-400">
+                <Video size={16} />
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-white">Calls</div>
+                <div className="text-[11px] text-white/50">Voice & video log</div>
+              </div>
+            </button>
+            <button
+              onClick={() => { setActiveSection('status'); setMobilePanel('list'); }}
+              className="glass-tile rounded-[24px] p-4 text-left flex flex-col gap-3"
+            >
+              <div className="w-9 h-9 rounded-full glass-pill-btn flex items-center justify-center text-pink-400">
+                <ImageIcon size={16} />
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-white">Status</div>
+                <div className="text-[11px] text-white/50">Stories with songs</div>
+              </div>
+            </button>
+            <button
+              onClick={() => { setActiveSection('add-friend'); setMobilePanel('list'); }}
+              className="glass-tile rounded-[24px] p-4 text-left flex flex-col gap-3"
+            >
+              <div className="w-9 h-9 rounded-full glass-pill-btn flex items-center justify-center text-cyan-400">
+                <Search size={16} />
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-white">Find People</div>
+                <div className="text-[11px] text-white/50">Search @username</div>
+              </div>
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -424,10 +478,10 @@ export default function ChatWindow() {
         style={{ paddingTop: 'max(0.65rem, env(safe-area-inset-top))' }}
       >
         <button
-          className="md:hidden p-2 rounded-xl hover:bg-white/10 text-white/75"
+          className="md:hidden glass-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-white/80 flex-shrink-0"
           onClick={() => { setActiveConv(null); setMobilePanel('list'); }}
         >
-          <ArrowLeft size={19} />
+          <ArrowLeft size={17} />
         </button>
         {otherUser && (
           <button
@@ -455,26 +509,26 @@ export default function ChatWindow() {
             </div>
           </button>
         )}
-        <div className="flex items-center gap-0.5 sm:gap-1">
+        <div className="flex items-center gap-1.5 flex-shrink-0">
           <button onClick={() => startCall('voice')}
             title="Voice call"
-            className="p-2 rounded-xl hover:bg-emerald-500/15 text-white/70 hover:text-emerald-400 transition-colors">
-            <Phone size={18} />
+            className="glass-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-emerald-400">
+            <Phone size={16} />
           </button>
           <button onClick={() => startCall('video')}
             title="Video call"
-            className="p-2 rounded-xl hover:bg-brand-500/15 text-white/70 hover:text-brand-400 transition-colors">
-            <Video size={18} />
+            className="glass-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-brand-400">
+            <Video size={16} />
           </button>
           <button onClick={() => { setShowSearch((v) => !v); setSearchQ(''); setSearchResults([]); }}
             title="Search chat"
-            className="p-2 rounded-xl hover:bg-white/10 text-white/60 hover:text-white transition-colors">
-            <Search size={17} />
+            className="hidden sm:flex glass-pill-btn w-9 h-9 rounded-full items-center justify-center text-white/75">
+            <Search size={15} />
           </button>
           <button onClick={() => setShowMedia(true)}
             title="Shared media & info"
-            className="p-2 rounded-xl hover:bg-white/10 text-white/60 hover:text-white transition-colors">
-            <Info size={17} />
+            className="glass-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-white/75">
+            <Info size={16} />
           </button>
         </div>
       </div>
@@ -610,7 +664,11 @@ export default function ChatWindow() {
                     )}
 
                     <div
-                      className={`${isOwn ? 'message-bubble-out' : 'message-bubble-in'} ${msg.type === 'image' && !msg.deleted ? 'p-1.5' : ''} relative`}
+                      className={`${
+                        msg.type === 'file' && isAudioFile(msg.fileName) && !msg.deleted
+                          ? ''
+                          : `${isOwn ? 'message-bubble-out' : 'message-bubble-in'} ${msg.type === 'image' && !msg.deleted ? 'p-1.5' : ''}`
+                      } relative`}
                       onContextMenu={(e) => openContextMenu(e, msg)}
                     >
                       {msg.deleted ? (
@@ -629,12 +687,7 @@ export default function ChatWindow() {
                           )}
                         </div>
                       ) : msg.type === 'file' && isAudioFile(msg.fileName) ? (
-                        <div className="min-w-[215px] space-y-1">
-                          <div className="flex items-center gap-1.5 text-[10px] font-semibold opacity-80">
-                            <Mic size={11} /> Voice Note
-                          </div>
-                          <audio controls src={msg.fileUrl} className="w-full h-8" preload="metadata" />
-                        </div>
+                        <VoiceNotePlayer src={msg.fileUrl} />
                       ) : msg.type === 'file' ? (
                         <a
                           href={msg.fileUrl}
@@ -839,58 +892,63 @@ export default function ChatWindow() {
         )}
       </AnimatePresence>
 
-      {/* Input bar */}
+      {/* Floating Liquid Glass Pill Composer (matching Screen 3 mockup!) */}
       <div
-        className="px-2 sm:px-4 pt-2.5 glass-bar border-t border-glass flex items-end gap-1 sm:gap-2 flex-shrink-0"
-        style={{ paddingBottom: 'max(0.65rem, env(safe-area-inset-bottom))' }}
+        className="px-3 sm:px-4 pt-2 flex items-end gap-2 flex-shrink-0"
+        style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
       >
         <input ref={fileRef} type="file" className="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,.csv,application/*,text/*" onChange={handleFileUpload} />
         <input ref={imageRef} type="file" className="hidden" accept="image/*" onChange={handleFileUpload} />
-        <button
-          onClick={() => fileRef.current?.click()}
-          title="Upload file"
-          className="p-2 rounded-xl text-white/55 hover:text-white hover:bg-white/10 transition-colors flex-shrink-0"
-        >
-          <Paperclip size={18} />
-        </button>
-        <button
-          onClick={() => imageRef.current?.click()}
-          title="Upload photo"
-          className="p-2 rounded-xl text-white/55 hover:text-brand-300 hover:bg-white/10 transition-colors flex-shrink-0"
-        >
-          <ImageIcon size={18} />
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowEmojiPicker((v) => !v)}
-          title="Emojis"
-          className="hidden sm:flex p-2 rounded-xl text-white/55 hover:text-amber-300 hover:bg-white/10 transition-colors flex-shrink-0"
-        >
-          <Smile size={18} />
-        </button>
-        <textarea
-          ref={inputRef}
-          className="flex-1 resize-none input max-h-32 py-2.5"
-          placeholder={attachment ? 'Add a caption…' : 'Type a message…'}
-          rows={1}
-          value={text}
-          onChange={(e) => { setText(e.target.value); handleTyping(); }}
-          onKeyDown={onKeyDown}
-          onPaste={handlePaste}
-          style={{ height: 'auto', minHeight: '42px' }}
-          onInput={(e) => {
-            const t = e.currentTarget;
-            t.style.height = 'auto';
-            t.style.height = Math.min(t.scrollHeight, 128) + 'px';
-          }}
-        />
-        {!text.trim() && !attachment && !editingMsg ? (
-          <VoiceNoteRecorder onSend={sendVoiceNote} disabled={sending} />
-        ) : null}
+
+        <div className="glass-composer flex-1 flex items-end gap-1 rounded-[28px] px-2 py-1.5 min-w-0">
+          <button
+            onClick={() => fileRef.current?.click()}
+            title="Upload file"
+            className="p-2 rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-colors flex-shrink-0"
+          >
+            <Paperclip size={17} />
+          </button>
+          <button
+            onClick={() => imageRef.current?.click()}
+            title="Upload photo"
+            className="p-2 rounded-full text-white/60 hover:text-brand-400 hover:bg-white/10 transition-colors flex-shrink-0"
+          >
+            <ImageIcon size={17} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowEmojiPicker((v) => !v)}
+            title="Emojis"
+            className="hidden sm:flex p-2 rounded-full text-white/60 hover:text-amber-400 hover:bg-white/10 transition-colors flex-shrink-0"
+          >
+            <Smile size={17} />
+          </button>
+          <textarea
+            ref={inputRef}
+            className="flex-1 resize-none bg-transparent border-0 focus:outline-none text-white placeholder:text-white/40 text-[16px] md:text-sm max-h-28 py-2 px-1.5 min-w-0"
+            placeholder={attachment ? 'Add a caption…' : 'Type your message…'}
+            rows={1}
+            value={text}
+            onChange={(e) => { setText(e.target.value); handleTyping(); }}
+            onKeyDown={onKeyDown}
+            onPaste={handlePaste}
+            style={{ height: 'auto', minHeight: '36px' }}
+            onInput={(e) => {
+              const t = e.currentTarget;
+              t.style.height = 'auto';
+              t.style.height = Math.min(t.scrollHeight, 112) + 'px';
+            }}
+          />
+          {!text.trim() && !attachment && !editingMsg ? (
+            <VoiceNoteRecorder onSend={sendVoiceNote} disabled={sending} />
+          ) : null}
+        </div>
+
         <button
           onClick={editingMsg ? handleEdit : handleSend}
           disabled={sending || (!text.trim() && !attachment)}
-          className="p-2.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl transition-colors flex-shrink-0 min-h-[42px] min-w-[42px] flex items-center justify-center"
+          aria-label="Send message"
+          className="niro-send-orb w-12 h-12 rounded-full disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-center flex-shrink-0"
         >
           {sending ? <Spinner size={18} className="text-white" /> : <Send size={18} />}
         </button>

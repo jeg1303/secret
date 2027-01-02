@@ -29,6 +29,7 @@ import {
 } from '../../lib/notifications';
 import toast from 'react-hot-toast';
 import Avatar from '../layout/Avatar';
+import NiroOrb from '../layout/NiroOrb';
 
 export type CallType = 'voice' | 'video';
 
@@ -792,32 +793,44 @@ export default function CallModal({ call, onClose, onSignalRef }: Props) {
                   </div>
                 </div>
               ) : (
-                /* VOICE SURFACE */
-                <div className="glass-strong rounded-3xl p-8 text-center mb-3 flex-1 sm:flex-initial flex flex-col items-center justify-center">
-                  <div className="p-1.5 rounded-full bg-white/5 border border-white/15 mb-5">
-                    <Avatar name={call.remoteUser.name} avatar={call.remoteUser.avatar} id={call.remoteUser.id} size="xl" />
-                  </div>
-                  <p className="text-white font-bold text-2xl tracking-tight">{call.remoteUser.name}</p>
-                  <p className={`text-sm mt-1.5 font-medium ${status === 'connected' ? 'text-emerald-400 font-mono' : 'text-white/55'}`}>
+                /* VOICE SURFACE (iridescent glass orb matching Screen 2 mockup!) */
+                <div className="glass-strong rounded-[34px] p-8 text-center mb-3 flex-1 sm:flex-initial flex flex-col items-center justify-center relative overflow-hidden">
+                  <div
+                    className="pointer-events-none absolute inset-0 opacity-45"
+                    style={{
+                      background:
+                        'radial-gradient(ellipse 80% 55% at 50% 45%, rgba(167,139,250,0.55), rgba(56,189,248,0.22) 48%, transparent 78%)',
+                    }}
+                  />
+                  <p className={`relative text-sm mb-2 font-semibold italic ${status === 'connected' ? 'text-cyan-300' : 'text-white/75'}`}>
                     {statusLabel[status]}
                   </p>
 
-                  {/* Live mic level bar so user knows immediately if their mic is picking up voice */}
-                  <div className="mt-6 w-44">
-                    <div className="flex items-center justify-between text-[10px] text-white/45 mb-1.5">
-                      <span className="flex items-center gap-1">
-                        {muted ? <MicOff size={11} className="text-red-400" /> : <Mic size={11} className="text-emerald-400" />}
-                        {muted ? 'Mic muted' : micError ? micError : 'Your mic'}
-                      </span>
-                      <Volume2 size={11} className="text-white/45" />
-                    </div>
-                    <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-100 ${muted ? 'bg-red-500/60' : 'bg-emerald-400'}`}
-                        style={{ width: `${muted ? 0 : Math.max(4, micLevel)}%` }}
-                      />
+                  <div className="relative my-3">
+                    <NiroOrb size={186} active={status === 'connected' || status === 'ringing'} />
+                    <div className="absolute -bottom-1 right-3 ring-2 ring-white/40 rounded-full">
+                      <Avatar name={call.remoteUser.name} avatar={call.remoteUser.avatar} id={call.remoteUser.id} size="sm" />
                     </div>
                   </div>
+
+                  <p className="relative text-white font-bold text-2xl tracking-tight mt-2">{call.remoteUser.name}</p>
+
+                  {/* Live animated waveform bar reflecting mic level */}
+                  <div className="relative mt-5 flex items-center justify-center gap-1 h-7">
+                    {[0.4, 0.7, 1, 0.8, 0.55, 0.9, 0.45].map((mult, idx) => (
+                      <span
+                        key={idx}
+                        className={`w-1 rounded-full transition-all duration-100 ${muted ? 'bg-red-400/50' : 'bg-gradient-to-t from-cyan-300 to-violet-300'}`}
+                        style={{
+                          height: muted ? '5px' : `${Math.max(6, Math.min(28, (micLevel * 0.28 + 8) * mult))}px`,
+                        }}
+                      />
+                    ))}
+                  </div>
+                  <p className="relative text-[10px] text-white/45 mt-1.5 flex items-center gap-1">
+                    {muted ? <MicOff size={10} className="text-red-400" /> : <Mic size={10} className="text-cyan-300" />}
+                    {muted ? 'Mic muted' : micError ? micError : 'Voice active'}
+                  </p>
                 </div>
               )}
 

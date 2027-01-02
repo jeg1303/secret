@@ -499,9 +499,9 @@ export default function SettingsPanel() {
               {theme === 'dark' ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} className="text-indigo-500" />}
               <div className="flex-1">
                 <div className="text-sm font-medium text-white">
-                  {theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Black'}
+                  {theme === 'dark' ? 'Switch to Lavender Glass' : 'Switch to Dark Glass'}
                 </div>
-                <div className="text-xs text-white/45">Currently: {theme === 'dark' ? 'Dark Black' : 'Light Mode'}</div>
+                <div className="text-xs text-white/45">Currently: {theme === 'dark' ? 'Dark Glass' : 'Lavender Glass'}</div>
               </div>
               <div className={`w-10 h-5 rounded-full transition-colors ${theme === 'dark' ? 'bg-brand-500' : 'bg-surface-300'} flex items-center flex-shrink-0`}>
                 <div className={`w-4 h-4 bg-white rounded-full shadow transition-transform mx-0.5 ${theme === 'dark' ? 'translate-x-5' : 'translate-x-0'}`} />

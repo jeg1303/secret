@@ -52,10 +52,7 @@ export default function Sidebar({ compact = false }: SidebarProps) {
   if (compact) {
     const mobileItems = NAV.filter((n) => MOBILE_NAV.includes(n.id));
     return (
-      <div
-        className="flex items-center justify-around px-1 pt-1.5 glass-bar border-t border-glass flex-shrink-0"
-        style={{ paddingBottom: 'max(0.45rem, env(safe-area-inset-bottom))' }}
-      >
+      <div className="ios-nav-pill flex items-center justify-around px-1.5 py-1.5 rounded-[28px]">
         {mobileItems.map(({ id, icon, label }) => {
           const badge = getBadge(id);
           const isActive = activeSection === id;
@@ -63,9 +60,20 @@ export default function Sidebar({ compact = false }: SidebarProps) {
             <button
               key={id}
               onClick={() => handleNav(id)}
-              className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 rounded-xl transition-colors ${
-                isActive ? 'text-white bg-white/10' : 'text-white/45 active:bg-white/5'
+              className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[48px] py-1 rounded-[22px] transition-all duration-150 ${
+                isActive
+                  ? 'text-white bg-white/15 dark:bg-white/15 shadow-sm'
+                  : 'text-white/50 active:scale-95'
               }`}
+              style={
+                isActive && theme !== 'dark'
+                  ? {
+                      background: 'linear-gradient(135deg, rgba(255,255,255,0.92), rgba(235,232,255,0.82))',
+                      color: '#4338ca',
+                      boxShadow: '0 4px 12px rgba(99,102,241,0.18)',
+                    }
+                  : undefined
+              }
             >
               {icon}
               {badge > 0 && (
@@ -73,7 +81,7 @@ export default function Sidebar({ compact = false }: SidebarProps) {
                   {badge > 99 ? '99+' : badge}
                 </span>
               )}
-              <span className="text-[10px] font-medium leading-none mt-0.5">{label}</span>
+              <span className="text-[10px] font-semibold leading-none mt-0.5">{label}</span>
             </button>
           );
         })}
@@ -124,7 +132,7 @@ export default function Sidebar({ compact = false }: SidebarProps) {
       <div className="px-3 py-3 border-t border-glass space-y-1">
         <button onClick={toggleTheme} className="sidebar-item">
           {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-          {theme === 'dark' ? 'Light Mode' : 'Dark Black'}
+          {theme === 'dark' ? 'Lavender Glass' : 'Dark Glass'}
         </button>
         <button onClick={handleLogout} className="sidebar-item text-red-400 hover:bg-red-500/10 hover:text-red-300">
           <LogOut size={18} />

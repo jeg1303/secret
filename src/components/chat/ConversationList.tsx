@@ -70,7 +70,7 @@ export default function ConversationList() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="px-4 pt-5 pb-3">
+      <div className="px-4 pt-4 pb-3">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2.5">
             <img src="/icons/icon-192.png" alt="NIRO" className="md:hidden w-8 h-8 rounded-xl object-cover shadow-glow-sm flex-shrink-0" />

@@ -10,8 +10,10 @@ import api, { groupsApi, friendsApi, getErrorMessage } from '../../lib/api';
 import { prepareFileForUpload, type PreparedUpload } from '../../lib/fileUpload';
 import { getPusher } from '../../lib/pusher';
 import Avatar from '../layout/Avatar';
+import NiroOrb from '../layout/NiroOrb';
 import Modal from '../layout/Modal';
 import VoiceNoteRecorder from '../chat/VoiceNoteRecorder';
+import VoiceNotePlayer from '../chat/VoiceNotePlayer';
 import SharedMediaDrawer from '../chat/SharedMediaDrawer';
 import GroupPollsPanel from './GroupPollsPanel';
 import { fileSize, formatMessageTime } from '../../lib/utils';
@@ -259,15 +261,10 @@ export default function GroupChatWindow() {
 
   if (!activeGroupId || !group) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center glass-chat text-white/40 min-h-0">
-        <img
-          src="/icons/icon-192.png"
-          alt="NIRO"
-          className="w-20 h-20 rounded-2xl object-cover mb-4 opacity-90 shadow-glow"
-        />
-        <p className="text-base font-bold text-gradient tracking-wide">NIRO</p>
-        <p className="text-sm font-medium text-white/70 mt-1">Select a group</p>
-        <p className="text-xs mt-1 text-white/40">Choose from your groups on the left</p>
+      <div className="flex-1 flex flex-col items-center justify-center glass-chat px-6 py-8 min-h-0">
+        <NiroOrb size={132} className="mb-5" />
+        <p className="text-xl font-bold text-gradient tracking-tight">NIRO Groups</p>
+        <p className="text-sm text-white/55 mt-1">Select a group to chat, vote in polls & share media</p>
       </div>
     );
   }
@@ -300,9 +297,9 @@ export default function GroupChatWindow() {
         className="flex items-center gap-3 px-3 sm:px-4 py-2.5 glass-bar border-b border-glass flex-shrink-0"
         style={{ paddingTop: 'max(0.65rem, env(safe-area-inset-top))' }}
       >
-        <button className="md:hidden p-2 rounded-xl hover:bg-white/10 text-white/50 hover:text-white/90 transition-colors"
+        <button className="md:hidden glass-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-white/80 flex-shrink-0"
           onClick={() => { setActiveGroup(null); setMobilePanel('list'); }}>
-          <ArrowLeft size={18} />
+          <ArrowLeft size={17} />
         </button>
         <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
           style={{ background: 'rgba(99,102,241,0.2)', border: '1px solid rgba(99,102,241,0.3)' }}>
@@ -314,18 +311,18 @@ export default function GroupChatWindow() {
             {typingUsers.length > 0 ? `${typingUsers[0]} is typing…` : `${group.members.length} members`}
           </div>
         </div>
-        <div className="flex items-center gap-0.5">
+        <div className="flex items-center gap-1.5 flex-shrink-0">
           <button onClick={() => setShowPolls(true)} title="Group polls"
-            className="p-2 rounded-xl hover:bg-white/10 text-white/65 hover:text-brand-300 transition-colors">
-            <BarChart3 size={17} />
+            className="glass-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-brand-400">
+            <BarChart3 size={16} />
           </button>
           <button onClick={() => setShowMedia(true)} title="Shared media"
-            className="p-2 rounded-xl hover:bg-white/10 text-white/65 hover:text-white transition-colors">
-            <Info size={17} />
+            className="glass-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-white/75">
+            <Info size={16} />
           </button>
           <button onClick={() => setShowMembers(true)} title="Members"
-            className="p-2 rounded-xl hover:bg-white/10 text-white/65 hover:text-white transition-colors">
-            <Users size={17} />
+            className="glass-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-white/75">
+            <Users size={16} />
           </button>
         </div>
       </div>
@@ -398,7 +395,11 @@ export default function GroupChatWindow() {
                       {senderName}
                     </button>
                   )}
-                  <div className={`${isOwn ? 'message-bubble-out' : 'message-bubble-in'} ${msg.type === 'image' && !msg.deleted ? 'p-1.5' : ''}`}>
+                  <div className={
+                    msg.type === 'file' && isAudioFile(msg.fileName) && !msg.deleted
+                      ? ''
+                      : `${isOwn ? 'message-bubble-out' : 'message-bubble-in'} ${msg.type === 'image' && !msg.deleted ? 'p-1.5' : ''}`
+                  }>
                     {msg.deleted ? (
                       <span className="italic opacity-60 text-xs">Message deleted</span>
                     ) : msg.type === 'image' ? (
@@ -415,12 +416,7 @@ export default function GroupChatWindow() {
                         )}
                       </div>
                     ) : msg.type === 'file' && isAudioFile(msg.fileName) ? (
-                      <div className="min-w-[210px] space-y-1">
-                        <div className="flex items-center gap-1.5 text-[10px] font-semibold opacity-80">
-                          <Mic size={11} /> Voice Note
-                        </div>
-                        <audio controls src={msg.fileUrl} className="w-full h-8" preload="metadata" />
-                      </div>
+                      <VoiceNotePlayer src={msg.fileUrl} />
                     ) : msg.type === 'file' ? (
                       <a
                         href={msg.fileUrl}
@@ -547,45 +543,50 @@ export default function GroupChatWindow() {
         </div>
       )}
 
-      {/* Input */}
+      {/* Floating Liquid Glass Pill Composer */}
       <div
-        className="px-2 sm:px-4 pt-2.5 glass-bar border-t border-glass flex items-end gap-1 sm:gap-2 flex-shrink-0"
-        style={{ paddingBottom: 'max(0.65rem, env(safe-area-inset-bottom))' }}
+        className="px-3 sm:px-4 pt-2 flex items-end gap-2 flex-shrink-0"
+        style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
       >
         <input ref={fileRef} type="file" className="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,.csv,application/*,text/*" onChange={handleFileUpload} />
         <input ref={imageRef} type="file" className="hidden" accept="image/*" onChange={handleFileUpload} />
-        <button onClick={() => fileRef.current?.click()} title="Upload file"
-          className="p-2 rounded-xl text-white/55 hover:text-white hover:bg-white/10 transition-colors flex-shrink-0">
-          <Paperclip size={18} />
-        </button>
-        <button onClick={() => imageRef.current?.click()} title="Upload photo"
-          className="p-2 rounded-xl text-white/55 hover:text-brand-300 hover:bg-white/10 transition-colors flex-shrink-0">
-          <ImageIcon size={18} />
-        </button>
-        <textarea
-          ref={inputRef}
-          className="flex-1 resize-none input max-h-32 py-2.5"
-          placeholder={attachment ? 'Add a caption…' : 'Message group…'}
-          rows={1}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={onKeyDown}
-          onPaste={(e) => {
-            const file = e.clipboardData?.files?.[0];
-            if (file) { e.preventDefault(); pickFile(file); }
-          }}
-          style={{ minHeight: '42px' }}
-          onInput={(e) => {
-            const t = e.currentTarget;
-            t.style.height = 'auto';
-            t.style.height = Math.min(t.scrollHeight, 128) + 'px';
-          }}
-        />
-        {!text.trim() && !attachment && !editingMsg ? (
-          <VoiceNoteRecorder onSend={sendVoiceNote} disabled={sending} />
-        ) : null}
+
+        <div className="glass-composer flex-1 flex items-end gap-1 rounded-[28px] px-2 py-1.5 min-w-0">
+          <button onClick={() => fileRef.current?.click()} title="Upload file"
+            className="p-2 rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-colors flex-shrink-0">
+            <Paperclip size={17} />
+          </button>
+          <button onClick={() => imageRef.current?.click()} title="Upload photo"
+            className="p-2 rounded-full text-white/60 hover:text-brand-400 hover:bg-white/10 transition-colors flex-shrink-0">
+            <ImageIcon size={17} />
+          </button>
+          <textarea
+            ref={inputRef}
+            className="flex-1 resize-none bg-transparent border-0 focus:outline-none text-white placeholder:text-white/40 text-[16px] md:text-sm max-h-28 py-2 px-1.5 min-w-0"
+            placeholder={attachment ? 'Add a caption…' : 'Message group…'}
+            rows={1}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={onKeyDown}
+            onPaste={(e) => {
+              const file = e.clipboardData?.files?.[0];
+              if (file) { e.preventDefault(); pickFile(file); }
+            }}
+            style={{ minHeight: '36px' }}
+            onInput={(e) => {
+              const t = e.currentTarget;
+              t.style.height = 'auto';
+              t.style.height = Math.min(t.scrollHeight, 112) + 'px';
+            }}
+          />
+          {!text.trim() && !attachment && !editingMsg ? (
+            <VoiceNoteRecorder onSend={sendVoiceNote} disabled={sending} />
+          ) : null}
+        </div>
+
         <button onClick={editingMsg ? handleEdit : handleSend} disabled={sending || (!text.trim() && !attachment)}
-          className="p-2.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-40 text-white rounded-xl transition-all flex-shrink-0 min-h-[42px] min-w-[42px] flex items-center justify-center">
+          aria-label="Send message"
+          className="niro-send-orb w-12 h-12 rounded-full disabled:opacity-45 flex items-center justify-center flex-shrink-0">
           {sending ? <Spinner size={18} className="text-white" /> : <Send size={18} />}
         </button>
       </div>

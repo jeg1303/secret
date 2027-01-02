@@ -79,6 +79,8 @@ function MainContent() {
     const html = document.documentElement;
     if (theme === 'dark') html.classList.add('dark');
     else html.classList.remove('dark');
+    const meta = document.getElementById('niro-theme-color');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#06060b' : '#d9ddff');
   }, [theme]);
 
   const chatPane = (
@@ -106,9 +108,9 @@ function MainContent() {
         </div>
       </div>
 
-      {/* Mobile layout */}
+      {/* Mobile layout (with floating iPhone Liquid Glass tab pill!) */}
       <div className="flex md:hidden h-full w-full flex-col relative z-10 min-h-0">
-        <div className="flex-1 overflow-hidden relative min-h-0">
+        <div className={`flex-1 overflow-hidden relative min-h-0 ${mobilePanel !== 'chat' ? 'pb-[84px]' : ''}`}>
           {mobilePanel === 'chat' ? (
             <div className="h-full w-full flex flex-col min-h-0">{chatPane}</div>
           ) : (
@@ -117,7 +119,13 @@ function MainContent() {
             </div>
           )}
         </div>
-        {mobilePanel !== 'chat' && <Sidebar compact />}
+        {mobilePanel !== 'chat' && (
+          <div className="fixed left-0 right-0 bottom-0 z-40 pointer-events-none px-3" style={{ paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))' }}>
+            <div className="pointer-events-auto">
+              <Sidebar compact />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

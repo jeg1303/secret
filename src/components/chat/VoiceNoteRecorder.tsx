@@ -95,14 +95,14 @@ export default function VoiceNoteRecorder({ onSend, disabled }: Props) {
 
   if (recording) {
     return (
-      <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-red-500/15 border border-red-500/35 flex-shrink-0">
-        <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
-        <span className="text-xs font-mono font-semibold text-red-400">{fmt(secs)}</span>
-        <button type="button" onClick={cancelRecording} className="p-1.5 rounded-lg text-white/60 hover:text-red-400" title="Cancel">
-          <Trash2 size={15} />
+      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-500/15 border border-red-500/35 flex-shrink-0">
+        <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+        <span className="text-[11px] font-mono font-semibold text-red-400">{fmt(secs)}</span>
+        <button type="button" onClick={cancelRecording} className="p-1 rounded-full text-white/60 hover:text-red-400" title="Cancel">
+          <Trash2 size={14} />
         </button>
-        <button type="button" onClick={finishAndSend} className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500" title="Send voice note">
-          {secs < 1 ? <Square size={14} /> : <Send size={14} />}
+        <button type="button" onClick={finishAndSend} className="p-1.5 rounded-full bg-emerald-600 text-white hover:bg-emerald-500" title="Send voice note">
+          {secs < 1 ? <Square size={12} /> : <Send size={12} />}
         </button>
       </div>
     );
@@ -114,9 +114,9 @@ export default function VoiceNoteRecorder({ onSend, disabled }: Props) {
       onClick={startRecording}
       disabled={disabled}
       title="Record voice note"
-      className="p-2.5 rounded-xl text-white/55 hover:text-emerald-400 hover:bg-white/10 transition-colors flex-shrink-0 disabled:opacity-40"
+      className="p-2 rounded-full text-white/60 hover:text-emerald-400 hover:bg-white/10 transition-colors flex-shrink-0 disabled:opacity-40"
     >
-      <Mic size={18} />
+      <Mic size={17} />
     </button>
   );
 }

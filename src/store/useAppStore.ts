@@ -119,7 +119,7 @@ export const useAppStore = create<AppState>()(
         });
       },
 
-      theme: 'dark',
+      theme: 'light',
       toggleTheme: () => set((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' })),
       setTheme: (t) => set({ theme: t }),
 
