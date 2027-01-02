@@ -303,23 +303,55 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // Optional Gemini API if user configured GEMINI_API_KEY in Vercel
       const geminiKey = process.env.GEMINI_API_KEY;
       if (geminiKey) {
-        try {
-          const gRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{ role: 'user', parts: [{ text: `You are NIRO, a concise friendly messaging assistant inside a private chat app. User ${me.name} asks: ${prompt}` }] }],
-              }),
-            }
-          );
-          if (gRes.ok) {
-            const gData = (await gRes.json()) as any;
-            const reply = gData?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (reply) return res.status(200).json({ reply, engine: 'gemini' });
+        const lowerQ = prompt.toLowerCase();
+        let extraContext = '';
+        if (lowerQ.includes('summar') || lowerQ.includes('unread') || lowerQ.includes('catch me up') || lowerQ.includes('recent') || lowerQ.includes('reply')) {
+          const recent = await sql`
+            SELECT m.content, u.name AS sender
+            FROM messages m
+            JOIN users u ON u.id = m.sender_id
+            WHERE m.deleted = false AND m.sender_id != ${me.id}
+              AND (
+                (m.conv_type = 'conversation' AND EXISTS (
+                  SELECT 1 FROM conversations c WHERE c.id = m.conversation_id AND (c.participant_a = ${me.id} OR c.participant_b = ${me.id})
+                ))
+                OR (m.conv_type = 'group' AND EXISTS (
+                  SELECT 1 FROM group_members gm WHERE gm.group_id = m.conversation_id AND gm.user_id = ${me.id}
+                ))
+              )
+            ORDER BY m.created_at DESC
+            LIMIT 10
+          `;
+          if (recent.length) {
+            extraContext = '\nRecent incoming messages:\n' + Array.from(recent).map((r: any) => `- ${r.sender}: ${String(r.content || 'Media').slice(0, 120)}`).join('\n');
           }
-        } catch {}
+        }
+
+        const models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+        for (const model of models) {
+          try {
+            const gRes = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{
+                    role: 'user',
+                    parts: [{
+                      text: `You are NIRO, a concise friendly assistant inside a private messaging app. User ${me.name} asks: ${prompt}${extraContext}`,
+                    }],
+                  }],
+                }),
+              }
+            );
+            if (gRes.ok) {
+              const gData = (await gRes.json()) as any;
+              const reply = gData?.candidates?.[0]?.content?.parts?.[0]?.text;
+              if (reply) return res.status(200).json({ reply, engine: model });
+            }
+          } catch {}
+        }
       }
 
       // Built-in smart summary / assistant powered by live Postgres data
