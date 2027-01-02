@@ -8,7 +8,7 @@ import type { AuthUser } from '../../types';
 
 type Mode = 'login' | 'signup' | 'forgot';
 
-export default function AuthPage() {
+export default function AuthPage({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
   const [mode, setMode] = useState<Mode>('login');
   const [loading, setLoading] = useState(false);
   const [showPass, setShowPass] = useState(false);
@@ -48,8 +48,7 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden"
-      style={{ background: 'linear-gradient(135deg, #080d1a 0%, #0f172a 50%, #0d0a1f 100%)' }}>
+    <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden bg-black">
       {/* Orb decorations */}
       <div className="orb w-96 h-96 -top-32 -right-32" style={{ background: 'radial-gradient(circle, rgba(99,102,241,0.4), transparent)', animation: 'orbFloat 8s ease-in-out infinite' }} />
       <div className="orb w-80 h-80 -bottom-24 -left-24" style={{ background: 'radial-gradient(circle, rgba(139,92,246,0.35), transparent)', animation: 'orbFloat 10s ease-in-out infinite reverse' }} />
@@ -172,9 +171,20 @@ export default function AuthPage() {
           </AnimatePresence>
         </div>
 
-        <p className="text-center text-xs text-white/25 mt-6">
-          Your conversations are private and end-to-end secured.
-        </p>
+        <div className="text-center mt-6 space-y-2">
+          <p className="text-xs text-white/30">
+            Your conversations are private and end-to-end secured.
+          </p>
+          {onOpenAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="text-xs text-white/40 hover:text-white/80 underline underline-offset-4 transition-colors"
+            >
+              Admin Login
+            </button>
+          )}
+        </div>
       </motion.div>
     </div>
   );

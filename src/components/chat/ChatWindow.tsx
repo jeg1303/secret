@@ -233,6 +233,7 @@ export default function ChatWindow() {
 
   function startCall(type: 'voice' | 'video') {
     if (!otherUser || !activeConvId) return;
+    import('../../lib/notifications').then((m) => m.unlockAudio());
     setPendingCall({
       type,
       convId: activeConvId,
@@ -547,29 +548,32 @@ export default function ChatWindow() {
       </AnimatePresence>
 
       {/* Input bar */}
-      <div className="px-4 py-3 glass-bar border-t border-glass flex items-end gap-2 flex-shrink-0">
+      <div
+        className="px-2.5 sm:px-4 pt-2.5 glass-bar border-t border-glass flex items-end gap-1.5 sm:gap-2 flex-shrink-0"
+        style={{ paddingBottom: 'max(0.65rem, env(safe-area-inset-bottom))' }}
+      >
         <input ref={fileRef} type="file" className="hidden" accept="image/*,application/pdf,.doc,.docx,.txt" onChange={handleFileUpload} />
         <button
           onClick={() => fileRef.current?.click()}
-          className="p-2.5 rounded-xl text-white/40 hover:text-white/80 hover:bg-white/5 transition-colors flex-shrink-0"
+          className="p-2 sm:p-2.5 rounded-xl text-white/50 hover:text-white/90 hover:bg-white/5 transition-colors flex-shrink-0"
         >
           <Paperclip size={18} />
         </button>
         <button
           onClick={() => { fileRef.current?.setAttribute('accept', 'image/*'); fileRef.current?.click(); }}
-          className="p-2.5 rounded-xl text-white/40 hover:text-white/80 hover:bg-white/5 transition-colors flex-shrink-0"
+          className="hidden sm:flex p-2.5 rounded-xl text-white/50 hover:text-white/90 hover:bg-white/5 transition-colors flex-shrink-0"
         >
           <ImageIcon size={18} />
         </button>
         <textarea
           ref={inputRef}
-          className="flex-1 resize-none input max-h-32"
+          className="flex-1 resize-none input max-h-32 py-2.5"
           placeholder="Type a message…"
           rows={1}
           value={text}
           onChange={(e) => { setText(e.target.value); handleTyping(); }}
           onKeyDown={onKeyDown}
-          style={{ height: 'auto', minHeight: '44px' }}
+          style={{ height: 'auto', minHeight: '42px' }}
           onInput={(e) => {
             const t = e.currentTarget;
             t.style.height = 'auto';
@@ -579,7 +583,7 @@ export default function ChatWindow() {
         <button
           onClick={editingMsg ? handleEdit : handleSend}
           disabled={sending || !text.trim()}
-          className="p-2.5 bg-brand-500 hover:bg-brand-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl transition-all flex-shrink-0 shadow-glow-sm"
+          className="p-2.5 bg-brand-500 hover:bg-brand-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl transition-colors flex-shrink-0"
         >
           {sending ? <Spinner size={18} className="text-white" /> : <Send size={18} />}
         </button>

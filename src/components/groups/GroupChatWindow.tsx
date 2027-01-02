@@ -347,15 +347,18 @@ export default function GroupChatWindow() {
       </AnimatePresence>
 
       {/* Input */}
-      <div className="px-4 py-3 glass-bar border-t border-glass flex items-end gap-2 flex-shrink-0">
+      <div
+        className="px-2.5 sm:px-4 pt-2.5 glass-bar border-t border-glass flex items-end gap-1.5 sm:gap-2 flex-shrink-0"
+        style={{ paddingBottom: 'max(0.65rem, env(safe-area-inset-bottom))' }}
+      >
         <input ref={fileRef} type="file" className="hidden" onChange={handleFileUpload} />
         <button onClick={() => fileRef.current?.click()}
-          className="p-2.5 rounded-xl text-white/40 hover:text-white/80 hover:bg-white/5 transition-colors flex-shrink-0">
+          className="p-2 sm:p-2.5 rounded-xl text-white/50 hover:text-white/90 hover:bg-white/5 transition-colors flex-shrink-0">
           <Paperclip size={18} />
         </button>
         <textarea
           ref={inputRef}
-          className="flex-1 resize-none input max-h-32"
+          className="flex-1 resize-none input max-h-32 py-2.5"
           placeholder="Message group…"
           rows={1}
           value={text}

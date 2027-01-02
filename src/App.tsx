@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Toaster } from 'react-hot-toast';
 import toast from 'react-hot-toast';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -6,9 +6,8 @@ import { useAppStore } from './store/useAppStore';
 import AuthPage from './components/auth/AuthPage';
 import Sidebar from './components/layout/Sidebar';
 import MiddlePanel from './components/layout/MiddlePanel';
-import ChatWindow from './components/chat/ChatWindow';
-import GroupChatWindow from './components/groups/GroupChatWindow';
 import Avatar from './components/layout/Avatar';
+import Spinner from './components/layout/Spinner';
 import { authApi, callsApi } from './lib/api';
 import { getPusher } from './lib/pusher';
 import {
@@ -16,10 +15,17 @@ import {
   playMessageSound,
   showCallNotification,
   showMessageNotification,
+  unlockAudio,
 } from './lib/notifications';
 import type { AuthUser, Message } from './types';
-import IncomingCall from './components/call/IncomingCall';
-import CallModal, { type CallState, type CallSignal } from './components/call/CallModal';
+import type { CallState, CallSignal } from './components/call/CallModal';
+
+// Code-split heavy panes for instant initial page load
+const ChatWindow = lazy(() => import('./components/chat/ChatWindow'));
+const GroupChatWindow = lazy(() => import('./components/groups/GroupChatWindow'));
+const IncomingCall = lazy(() => import('./components/call/IncomingCall'));
+const CallModal = lazy(() => import('./components/call/CallModal'));
+const AdminPanel = lazy(() => import('./components/admin/AdminPanel'));
 
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -35,14 +41,11 @@ class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center p-6">
-          <div className="glass-strong rounded-3xl p-8 max-w-md w-full text-center">
+        <div className="min-h-screen flex items-center justify-center p-6 bg-black">
+          <div className="card p-8 max-w-md w-full text-center">
             <h2 className="text-lg font-bold text-white mb-2">Something went wrong</h2>
             <p className="text-sm text-white/60 mb-5">{this.state.message}</p>
-            <button
-              className="btn-primary w-full"
-              onClick={() => window.location.reload()}
-            >
+            <button className="btn-primary w-full" onClick={() => window.location.reload()}>
               Reload app
             </button>
           </div>
@@ -62,7 +65,7 @@ interface MessageNotifyPayload {
   message: Message;
 }
 
-function MainContent() {
+function MainContent({ onOpenAdmin }: { onOpenAdmin: () => void }) {
   const { mobilePanel, theme } = useAppStore();
   const activeGroupId = useAppStore((s) => s.activeGroupId);
 
@@ -72,82 +75,43 @@ function MainContent() {
     else html.classList.remove('dark');
   }, [theme]);
 
-  const chatPane = activeGroupId ? <GroupChatWindow /> : <ChatWindow />;
+  const chatPane = (
+    <Suspense
+      fallback={
+        <div className="flex-1 flex items-center justify-center glass-chat">
+          <Spinner size={24} className="text-brand-400" />
+        </div>
+      }
+    >
+      {activeGroupId ? <GroupChatWindow /> : <ChatWindow />}
+    </Suspense>
+  );
 
   return (
     <div className="flex h-full w-full overflow-hidden relative">
-      {/* Ambient aurora glow orbs */}
-      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
-        <div
-          className="absolute -top-24 -left-24 w-[620px] h-[620px] rounded-full orb-drift"
-          style={{ background: 'radial-gradient(circle, rgba(99,102,241,0.22), transparent 68%)', filter: 'blur(90px)' }}
-        />
-        <div
-          className="absolute -bottom-32 -right-24 w-[540px] h-[540px] rounded-full orb-drift-reverse"
-          style={{ background: 'radial-gradient(circle, rgba(139,92,246,0.20), transparent 68%)', filter: 'blur(90px)' }}
-        />
-        <div
-          className="absolute top-1/3 left-1/2 w-[380px] h-[380px] -translate-x-1/2 rounded-full"
-          style={{ background: 'radial-gradient(circle, rgba(56,189,248,0.09), transparent 70%)', filter: 'blur(80px)' }}
-        />
-      </div>
-
-      {/* Desktop layout */}
-      <div className="hidden md:flex h-full w-full relative z-10 min-h-0 p-2 gap-2">
+      {/* Desktop layout — sleek dark black shell */}
+      <div className="hidden md:flex h-full w-full relative z-10 min-h-0 p-2">
         <div className="h-full flex rounded-3xl overflow-hidden glass-shell w-full min-h-0">
-          <Sidebar />
-          <MiddlePanel />
+          <Sidebar onOpenAdmin={onOpenAdmin} />
+          <MiddlePanel onOpenAdmin={onOpenAdmin} />
           <div className="flex-1 flex flex-col min-h-0 min-w-0">
             {chatPane}
           </div>
         </div>
       </div>
 
-      {/* Mobile layout */}
+      {/* Mobile layout — full width, zero dead gap, snappy transitions */}
       <div className="flex md:hidden h-full w-full flex-col relative z-10 min-h-0">
         <div className="flex-1 overflow-hidden relative min-h-0">
-          <AnimatePresence initial={false} mode="wait">
-            {mobilePanel === 'sidebar' && (
-              <motion.div
-                key="sidebar"
-                className="absolute inset-0 flex flex-col"
-                initial={{ x: '-100%' }}
-                animate={{ x: 0 }}
-                exit={{ x: '-100%' }}
-                transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-              >
-                <div className="flex-1 overflow-y-auto min-h-0">
-                  <MiddlePanel />
-                </div>
-              </motion.div>
-            )}
-            {mobilePanel === 'list' && (
-              <motion.div
-                key="list"
-                className="absolute inset-0"
-                initial={{ x: '100%' }}
-                animate={{ x: 0 }}
-                exit={{ x: '-100%' }}
-                transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-              >
-                <MiddlePanel />
-              </motion.div>
-            )}
-            {mobilePanel === 'chat' && (
-              <motion.div
-                key="chat"
-                className="absolute inset-0"
-                initial={{ x: '100%' }}
-                animate={{ x: 0 }}
-                exit={{ x: '100%' }}
-                transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-              >
-                {chatPane}
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {mobilePanel === 'chat' ? (
+            <div className="h-full w-full flex flex-col min-h-0">{chatPane}</div>
+          ) : (
+            <div className="h-full w-full flex flex-col min-h-0">
+              <MiddlePanel onOpenAdmin={onOpenAdmin} />
+            </div>
+          )}
         </div>
-        {mobilePanel !== 'chat' && <Sidebar compact />}
+        {mobilePanel !== 'chat' && <Sidebar compact onOpenAdmin={onOpenAdmin} />}
       </div>
     </div>
   );
@@ -157,6 +121,9 @@ function InnerApp() {
   const { user, token, setAuth, theme, pendingCall, setPendingCall, totalUnread } = useAppStore();
   const [incomingCall, setIncomingCall] = useState<CallState | null>(null);
   const [activeCall, setActiveCall] = useState<CallState | null>(null);
+  const [showAdmin, setShowAdmin] = useState(
+    () => window.location.pathname === '/admin' || window.location.hash === '#admin'
+  );
   const callSignalRef = useRef<((sig: CallSignal) => void) | null>(null);
   const activeCallRef = useRef<CallState | null>(null);
 
@@ -164,12 +131,10 @@ function InnerApp() {
     activeCallRef.current = activeCall;
   }, [activeCall]);
 
-  // Update browser tab title with live unread count
   useEffect(() => {
     document.title = totalUnread > 0 ? `(${totalUnread}) Naanga Naalu Peru` : 'Naanga Naalu Peru';
   }, [totalUnread]);
 
-  // When ChatWindow sets pendingCall, promote it to activeCall
   useEffect(() => {
     if (pendingCall) {
       setActiveCall(pendingCall);
@@ -182,9 +147,7 @@ function InnerApp() {
     const storedToken = localStorage.getItem('nnp_token');
     if (storedToken && !user) {
       authApi.me()
-        .then((r) => {
-          setAuth(r.data as AuthUser, storedToken);
-        })
+        .then((r) => setAuth(r.data as AuthUser, storedToken))
         .catch(() => {
           localStorage.removeItem('nnp_token');
           localStorage.removeItem('nnp_user');
@@ -207,13 +170,16 @@ function InnerApp() {
         store.setActiveSection('groups');
         store.setActiveGroup(p.groupId);
         store.setMobilePanel('chat');
+      } else if (p.kind === 'friend-request') {
+        store.setActiveSection('friends');
+        store.setMobilePanel('list');
       }
     };
     navigator.serviceWorker.addEventListener('message', onMessage);
     return () => navigator.serviceWorker.removeEventListener('message', onMessage);
   }, []);
 
-  // Set up personal Pusher channel for friend requests, calls, and message notifications
+  // Personal Pusher channel for friend requests, calls, and message notifications
   useEffect(() => {
     if (!user || !token) return;
     const pusher = getPusher();
@@ -242,7 +208,6 @@ function InnerApp() {
         (data.kind === 'group' && store.activeGroupId === data.groupId);
       const tabHidden = document.hidden || !document.hasFocus();
 
-      // Always keep sidebar preview & unread counts fresh
       if (data.kind === 'dm' && data.convId) {
         store.addConversationMessage(data.convId, data.message, !isViewingChat || tabHidden);
       } else if (data.kind === 'group' && data.groupId) {
@@ -288,12 +253,9 @@ function InnerApp() {
           toast.custom(
             (t) => (
               <button
-                onClick={() => {
-                  toast.dismiss(t.id);
-                  jumpToChat();
-                }}
-                className={`glass-strong rounded-2xl px-3.5 py-2.5 flex items-center gap-3 max-w-xs w-full text-left shadow-2xl transition-all hover:scale-[1.02] ${
-                  t.visible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2'
+                onClick={() => { toast.dismiss(t.id); jumpToChat(); }}
+                className={`glass-strong rounded-2xl px-3.5 py-2.5 flex items-center gap-3 max-w-xs w-full text-left shadow-2xl ${
+                  t.visible ? 'opacity-100' : 'opacity-0'
                 }`}
               >
                 <Avatar name={data.sender.name} avatar={data.sender.avatar} id={data.sender.id} size="sm" />
@@ -306,7 +268,7 @@ function InnerApp() {
                 </span>
               </button>
             ),
-            { duration: 4500 }
+            { duration: 4000 }
           );
         }
       }
@@ -322,7 +284,6 @@ function InnerApp() {
         callType: 'voice' | 'video';
       }) => {
         if (data.type === 'call-offer') {
-          // If already on a call, send busy signal automatically
           if (activeCallRef.current) {
             callsApi.signal({
               toUserId: data.from.id,
@@ -332,16 +293,13 @@ function InnerApp() {
             }).catch(() => {});
             return;
           }
-
-          const callObj: CallState = {
+          setIncomingCall({
             type: data.callType ?? 'voice',
             convId: data.convId,
             remoteUser: { id: data.from.id, name: data.from.name, avatar: data.from.avatar },
             direction: 'incoming',
             offer: data.payload as RTCSessionDescriptionInit,
-          };
-          setIncomingCall(callObj);
-
+          });
           if (useAppStore.getState().notificationsEnabled) {
             showCallNotification({
               callerName: data.from.name,
@@ -351,12 +309,10 @@ function InnerApp() {
             });
           }
         } else {
-          // Caller hung up before we answered
           if (data.type === 'call-end') {
             setIncomingCall((cur) => (cur && cur.remoteUser.id === data.from.id ? null : cur));
             closeCallNotification();
           }
-          // Forward answer / ice-candidate / call-end / call-reject / call-busy to active CallModal
           callSignalRef.current?.({ type: data.type, payload: data.payload });
         }
       }
@@ -379,17 +335,14 @@ function InnerApp() {
         position="top-center"
         gutter={8}
         toastOptions={{
-          duration: 3200,
+          duration: 3000,
           style: {
-            background: theme === 'dark' ? 'rgba(13, 18, 38, 0.85)' : 'rgba(255, 255, 255, 0.88)',
-            color: theme === 'dark' ? '#f1f5f9' : '#0f172a',
-            backdropFilter: 'blur(24px) saturate(180%)',
-            WebkitBackdropFilter: 'blur(24px) saturate(180%)',
-            border: theme === 'dark' ? '1px solid rgba(255,255,255,0.14)' : '1px solid rgba(99,102,241,0.18)',
-            borderRadius: '16px',
+            background: theme === 'dark' ? '#101016' : '#ffffff',
+            color: theme === 'dark' ? '#f4f4f5' : '#0f172a',
+            border: theme === 'dark' ? '1px solid rgba(255,255,255,0.12)' : '1px solid rgba(15,23,42,0.1)',
+            borderRadius: '14px',
             fontSize: '13px',
             fontWeight: '500',
-            boxShadow: '0 12px 36px rgba(0,0,0,0.35)',
           },
         }}
       />
@@ -403,9 +356,9 @@ function InnerApp() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
+              transition={{ duration: 0.15 }}
             >
-              <AuthPage />
+              <AuthPage onOpenAdmin={() => setShowAdmin(true)} />
             </motion.div>
           ) : (
             <motion.div
@@ -414,49 +367,61 @@ function InnerApp() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
+              transition={{ duration: 0.15 }}
             >
-              <MainContent />
+              <MainContent onOpenAdmin={() => setShowAdmin(true)} />
             </motion.div>
           )}
         </AnimatePresence>
       </div>
 
-      {/* Incoming call notification */}
+      {/* Admin Portal */}
+      {showAdmin && (
+        <Suspense fallback={<div className="fixed inset-0 z-[220] bg-black flex items-center justify-center"><Spinner size={28} className="text-brand-400" /></div>}>
+          <AdminPanel onClose={() => setShowAdmin(false)} />
+        </Suspense>
+      )}
+
+      {/* Incoming call */}
       <AnimatePresence>
         {incomingCall && !activeCall && (
-          <IncomingCall
-            call={incomingCall}
-            onAccept={() => {
-              closeCallNotification();
-              setActiveCall(incomingCall);
-              setIncomingCall(null);
-            }}
-            onReject={() => {
-              closeCallNotification();
-              callsApi.signal({
-                toUserId: incomingCall.remoteUser.id,
-                type: 'call-reject',
-                convId: incomingCall.convId,
-                callType: incomingCall.type,
-              }).catch(() => {});
-              setIncomingCall(null);
-            }}
-          />
+          <Suspense fallback={null}>
+            <IncomingCall
+              call={incomingCall}
+              onAccept={() => {
+                unlockAudio();
+                closeCallNotification();
+                setActiveCall(incomingCall);
+                setIncomingCall(null);
+              }}
+              onReject={() => {
+                closeCallNotification();
+                callsApi.signal({
+                  toUserId: incomingCall.remoteUser.id,
+                  type: 'call-reject',
+                  convId: incomingCall.convId,
+                  callType: incomingCall.type,
+                }).catch(() => {});
+                setIncomingCall(null);
+              }}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
 
-      {/* Active call modal */}
+      {/* Active call */}
       <AnimatePresence>
         {activeCall && (
-          <CallModal
-            call={activeCall}
-            onClose={() => {
-              closeCallNotification();
-              setActiveCall(null);
-            }}
-            onSignalRef={callSignalRef}
-          />
+          <Suspense fallback={null}>
+            <CallModal
+              call={activeCall}
+              onClose={() => {
+                closeCallNotification();
+                setActiveCall(null);
+              }}
+              onSignalRef={callSignalRef}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
     </>

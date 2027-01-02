@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth } from '../../../_lib/auth.js';
 import { getDB } from '../../../_lib/db.js';
 import { triggerConv, triggerUser } from '../../../_lib/pusherServer.js';
+import { sendPushToUser } from '../../../_lib/push.js';
 import { uploadToCloudinary } from '../../../_lib/upload.js';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -114,12 +115,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const recipientId = conv.participant_a === me.id ? conv.participant_b : conv.participant_a;
     if (recipientId) {
       const { data: senderProfile } = await db.from('users').select('name, avatar').eq('id', me.id).maybeSingle();
-      await triggerUser(String(recipientId), 'new-message-notify', {
-        kind: 'dm',
-        convId,
-        sender: { id: me.id, name: senderProfile?.name ?? me.name, avatar: senderProfile?.avatar ?? undefined },
-        message: out,
-      });
+      const senderName = senderProfile?.name ?? me.name;
+      const preview = out.type === 'text' ? String(out.content) : out.type === 'image' ? '📷 Photo' : `📎 ${out.fileName || 'Attachment'}`;
+      await Promise.all([
+        triggerUser(String(recipientId), 'new-message-notify', {
+          kind: 'dm',
+          convId,
+          sender: { id: me.id, name: senderName, avatar: senderProfile?.avatar ?? undefined },
+          message: out,
+        }),
+        sendPushToUser(String(recipientId), {
+          title: senderName,
+          body: preview,
+          icon: senderProfile?.avatar || undefined,
+          tag: `conv-${convId}`,
+          data: { kind: 'dm', convId },
+        }),
+      ]);
     }
 
     return res.status(201).json(out);

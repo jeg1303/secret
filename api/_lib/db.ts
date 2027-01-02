@@ -306,6 +306,10 @@ interface DbClient {
 
 let _client: DbClient | null = null;
 
+export function getRawSql(): ReturnType<typeof postgres> {
+  return getSql();
+}
+
 export function getDB(): DbClient {
   if (!_client) {
     _client = { from: (table: string) => new QueryBuilder(table) };

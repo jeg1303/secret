@@ -1,6 +1,5 @@
 /**
- * Browser Notification + Web Audio API Sound Synthesizer
- * Zero external audio assets — works offline and in serverless builds.
+ * Browser & Phone Web Push Notification + Web Audio API Sound Synthesizer
  */
 
 let audioCtx: AudioContext | null = null;
@@ -24,6 +23,20 @@ function getAudioContext(): AudioContext | null {
   }
 }
 
+/** Call inside a click/tap handler so mobile browsers unlock Web Audio & call playback */
+export function unlockAudio() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const buf = ctx.createBuffer(1, 1, 22050);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.start(0);
+  } catch {}
+}
+
 function playTone(freq: number, duration: number, type: OscillatorType = 'sine', volume = 0.08, delay = 0) {
   const ctx = getAudioContext();
   if (!ctx) return;
@@ -41,29 +54,24 @@ function playTone(freq: number, duration: number, type: OscillatorType = 'sine',
   osc.stop(now + duration + 0.02);
 }
 
-/** Crisp two-note glass chime for incoming messages */
 export function playMessageSound() {
   playTone(660, 0.14, 'sine', 0.07, 0);
   playTone(880, 0.22, 'sine', 0.06, 0.09);
 }
 
-/** Subtle descending cue when a call ends */
 export function playCallEndSound() {
   playTone(440, 0.14, 'sine', 0.06, 0);
   playTone(330, 0.22, 'sine', 0.05, 0.11);
 }
 
-/** Soft ascending cue when a call connects */
 export function playCallConnectedSound() {
   playTone(523.25, 0.12, 'sine', 0.05, 0);
   playTone(659.25, 0.16, 'sine', 0.05, 0.09);
 }
 
-/** Looping pleasant ringtone for incoming calls */
 export function startRingtone() {
   stopRingtone();
   const ring = () => {
-    // Classic warm marimba-like triad pulse
     playTone(523.25, 0.18, 'triangle', 0.09, 0);
     playTone(659.25, 0.18, 'triangle', 0.08, 0.16);
     playTone(783.99, 0.26, 'triangle', 0.09, 0.32);
@@ -80,7 +88,6 @@ export function stopRingtone() {
   }
 }
 
-/** Looping soft ringback tone for outgoing calls */
 export function startDialTone() {
   stopDialTone();
   const pulse = () => {
@@ -98,10 +105,19 @@ export function stopDialTone() {
   }
 }
 
-// ── Browser / OS Notifications ───────────────────────────────────────────────
+// ── Browser / OS / Phone Notifications ───────────────────────────────────────
 
 export function isNotificationSupported(): boolean {
   return typeof window !== 'undefined' && 'Notification' in window;
+}
+
+export function isPushSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    'PushManager' in window &&
+    'Notification' in window
+  );
 }
 
 export function getNotificationPermission(): NotificationPermission | 'unsupported' {
@@ -118,6 +134,94 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   }
 }
 
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+/** Check if this phone/browser already has an active Web Push subscription */
+export async function isPushSubscribed(): Promise<boolean> {
+  if (!isPushSupported()) return false;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    return Boolean(sub);
+  } catch {
+    return false;
+  }
+}
+
+/** Subscribe this phone/browser to real background Web Push notifications */
+export async function subscribeToPhonePush(): Promise<{ ok: boolean; reason?: string }> {
+  if (!isPushSupported()) {
+    return { ok: false, reason: 'Push not supported in this browser (on iPhone, install to Home Screen first)' };
+  }
+  try {
+    const perm = await requestNotificationPermission();
+    if (perm !== 'granted') {
+      return { ok: false, reason: 'Notification permission denied' };
+    }
+
+    const token = localStorage.getItem('nnp_token');
+    if (!token) return { ok: false, reason: 'Not signed in' };
+
+    const keyRes = await fetch('/api/notifications/vapid-key');
+    const keyData = await keyRes.json();
+    if (!keyData?.publicKey) {
+      return { ok: false, reason: 'Server push keys not configured yet' };
+    }
+
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey) as unknown as BufferSource,
+      });
+    }
+
+    const saveRes = await fetch('/api/notifications/subscribe', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ subscription: sub.toJSON() }),
+    });
+    if (!saveRes.ok) return { ok: false, reason: 'Failed to save subscription' };
+    return { ok: true };
+  } catch (err) {
+    console.error('Push subscribe error:', err);
+    return { ok: false, reason: 'Could not enable phone notifications' };
+  }
+}
+
+export async function unsubscribeFromPhonePush(): Promise<void> {
+  if (!isPushSupported()) return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) {
+      const token = localStorage.getItem('nnp_token');
+      await fetch('/api/notifications/subscribe', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ endpoint: sub.endpoint }),
+      }).catch(() => {});
+      await sub.unsubscribe();
+    }
+  } catch {}
+}
+
 interface MessageNotifOpts {
   title: string;
   body: string;
@@ -131,7 +235,6 @@ export async function showMessageNotification(opts: MessageNotifOpts) {
   if (!isNotificationSupported() || Notification.permission !== 'granted') return;
 
   try {
-    // Prefer Service Worker notification when available (works better in background tabs / mobile)
     if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) {
@@ -146,9 +249,7 @@ export async function showMessageNotification(opts: MessageNotifOpts) {
         return;
       }
     }
-  } catch {
-    // Fall back to regular Notification API
-  }
+  } catch {}
 
   try {
     const n = new Notification(opts.title, {
@@ -188,7 +289,7 @@ export async function showCallNotification(opts: {
           tag: 'nnp-incoming-call',
           requireInteraction: true,
           vibrate: [300, 150, 300, 150, 300],
-          data: { type: 'call', convId: opts.convId },
+          data: { kind: 'call', convId: opts.convId },
         } as NotificationOptions);
         return;
       }

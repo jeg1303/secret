@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth } from '../../_lib/auth.js';
 import { getPusherServer } from '../../_lib/pusherServer.js';
 import { getDB } from '../../_lib/db.js';
+import { sendPushToUser } from '../../_lib/push.js';
 
 /**
  * POST /api/calls/signal
@@ -27,13 +28,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!target) return res.status(404).json({ error: 'User not found' });
 
   try {
+    const senderName = sender?.name ?? me.name;
+    const senderAvatar = sender?.avatar ?? undefined;
     await getPusherServer().trigger(`private-user-${toUserId}`, 'call-signal', {
-      from:     { id: me.id, name: sender?.name ?? me.name, avatar: sender?.avatar ?? undefined },
+      from:     { id: me.id, name: senderName, avatar: senderAvatar },
       type,
       payload:  payload ?? null,
       convId:   convId ?? null,
       callType: callType ?? 'voice',
     });
+
+    if (type === 'call-offer') {
+      await sendPushToUser(String(toUserId), {
+        title: `Incoming ${callType === 'video' ? 'video' : 'voice'} call`,
+        body: `${senderName} is calling you…`,
+        icon: senderAvatar,
+        tag: 'nnp-incoming-call',
+        requireInteraction: true,
+        data: { kind: 'call', convId: convId ?? null },
+      });
+    }
   } catch (err) {
     console.error('Pusher signal error:', err);
     return res.status(500).json({ error: 'Failed to send signal' });

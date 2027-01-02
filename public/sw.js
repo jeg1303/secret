@@ -1,4 +1,4 @@
-const CACHE = 'nnp-v4';
+const CACHE = 'nnp-v5';
 const PRECACHE = ['/'];
 
 self.addEventListener('install', (e) => {
@@ -18,54 +18,66 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
 
-  // Skip: non-GET, extensions, localhost (dev), API calls, external domains
+  // Skip non-GET, extensions, dev localhost, API calls, external domains
   if (e.request.method !== 'GET') return;
-  if (url.protocol !== 'https:' && url.hostname !== 'localhost') return;
+  if (url.protocol !== 'https:') return;
   if (url.hostname === 'localhost') return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.netlify/')) return;
-  if (!url.hostname.includes(self.location.hostname)) return;
+  if (url.origin !== self.location.origin) return;
 
-  // Only cache same-origin static assets
-  if (!url.pathname.match(/\.(js|css|html|png|svg|ico|webp|woff2?)$/) && url.pathname !== '/') return;
+  // Navigation: network-first so fresh deployments load immediately, fallback to cache offline
+  if (e.request.mode === 'navigate') {
+    e.respondWith(
+      fetch(e.request)
+        .then((res) => {
+          if (res.ok && res.type === 'basic') {
+            const clone = res.clone();
+            caches.open(CACHE).then((c) => c.put(e.request, clone));
+          }
+          return res;
+        })
+        .catch(() => caches.match('/'))
+    );
+    return;
+  }
 
-  e.respondWith(
-    caches.open(CACHE).then(async (cache) => {
-      const cached = await cache.match(e.request);
-      if (cached) return cached;
-
-      try {
+  // Static hashed assets: cache-first for instant repeat loads
+  if (url.pathname.match(/\.(js|css|png|svg|ico|webp|woff2?)$/)) {
+    e.respondWith(
+      caches.open(CACHE).then(async (cache) => {
+        const cached = await cache.match(e.request);
+        if (cached) return cached;
         const response = await fetch(e.request);
-        // Only cache same-origin, successful, non-opaque responses
-        if (
-          response.ok &&
-          response.type === 'basic' &&
-          e.request.url.startsWith(self.location.origin)
-        ) {
+        if (response.ok && response.type === 'basic') {
           cache.put(e.request, response.clone());
         }
         return response;
-      } catch {
-        if (e.request.mode === 'navigate') {
-          const fallback = await cache.match('/');
-          return fallback ?? Response.error();
-        }
-        return Response.error();
-      }
-    })
-  );
+      })
+    );
+  }
 });
 
+// Real Web Push notifications (delivers to Android & iOS PWA even when app is closed!)
 self.addEventListener('push', (e) => {
-  const data = e.data?.json() ?? { title: 'New message', body: '' };
-  e.waitUntil(
-    self.registration.showNotification(data.title, {
-      body:    data.body,
-      icon:    '/icons/icon-192.svg',
-      badge:   '/icons/icon-192.svg',
-      vibrate: [200, 100, 200],
-      data:    data.data ?? {},
-    })
-  );
+  let data = { title: 'Naanga Naalu Peru', body: 'You have a new notification', icon: '/icons/icon-192.svg', tag: undefined, requireInteraction: false, data: {} };
+  try {
+    if (e.data) data = { ...data, ...e.data.json() };
+  } catch {
+    if (e.data) data.body = e.data.text();
+  }
+
+  const options = {
+    body: data.body,
+    icon: data.icon || '/icons/icon-192.svg',
+    badge: '/icons/icon-192.svg',
+    tag: data.tag,
+    renotify: Boolean(data.tag),
+    requireInteraction: Boolean(data.requireInteraction),
+    vibrate: data.requireInteraction ? [300, 150, 300, 150, 300] : [150, 80, 150],
+    data: data.data || {},
+  };
+
+  e.waitUntil(self.registration.showNotification(data.title, options));
 });
 
 self.addEventListener('notificationclick', (e) => {

@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth } from '../../../_lib/auth.js';
 import { getDB } from '../../../_lib/db.js';
 import { triggerGroup, triggerUser } from '../../../_lib/pusherServer.js';
+import { sendPushToUser } from '../../../_lib/push.js';
 import { uploadToCloudinary } from '../../../_lib/upload.js';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -110,16 +111,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       db.from('users').select('name, avatar').eq('id', me.id).maybeSingle(),
     ]);
     const recipients = ((members ?? []) as any[]).map((m) => String(m.user_id)).filter((id) => id !== me.id);
+    const senderName = senderProfile?.name ?? me.name;
+    const gName = groupInfo?.name ?? 'Group';
+    const preview = out.type === 'text' ? String(out.content) : out.type === 'image' ? '📷 Photo' : `📎 ${out.fileName || 'Attachment'}`;
     await Promise.all(
-      recipients.map((uid) =>
+      recipients.flatMap((uid) => [
         triggerUser(uid, 'new-message-notify', {
           kind: 'group',
           groupId,
-          groupName: groupInfo?.name ?? 'Group',
-          sender: { id: me.id, name: senderProfile?.name ?? me.name, avatar: senderProfile?.avatar ?? undefined },
+          groupName: gName,
+          sender: { id: me.id, name: senderName, avatar: senderProfile?.avatar ?? undefined },
           message: out,
-        })
-      )
+        }),
+        sendPushToUser(uid, {
+          title: `${gName} • ${senderName}`,
+          body: preview,
+          icon: senderProfile?.avatar || undefined,
+          tag: `group-${groupId}`,
+          data: { kind: 'group', groupId },
+        }),
+      ])
     );
 
     return res.status(201).json(out);

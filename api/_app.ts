@@ -45,6 +45,13 @@ import groupsLeaveHandler      from './_routes/groups/[groupId]/leave.js';
 import callSignalHandler from './_routes/calls/signal.js';
 import pusherAuthHandler from './_routes/pusher/auth.js';
 
+import vapidKeyHandler from './_routes/notifications/vapidKey.js';
+import pushSubscribeHandler from './_routes/notifications/subscribe.js';
+
+import adminLoginHandler from './_routes/admin/login.js';
+import adminUsersHandler from './_routes/admin/users.js';
+import adminUserByIdHandler from './_routes/admin/userById.js';
+
 // ── adapter: Express req/res → VercelRequest/VercelResponse ──────────────────
 type Handler = (req: VercelRequest, res: VercelResponse) => Promise<unknown>;
 
@@ -142,5 +149,14 @@ app.all('/api/calls/signal', wrap(callSignalHandler));
 
 // ── pusher ────────────────────────────────────────────────────────────────────
 app.all('/api/pusher/auth', wrap(pusherAuthHandler));
+
+// ── notifications (Web Push for phone / background alerts) ────────────────────
+app.all('/api/notifications/vapid-key', wrap(vapidKeyHandler));
+app.all('/api/notifications/subscribe', wrap(pushSubscribeHandler));
+
+// ── admin ─────────────────────────────────────────────────────────────────────
+app.all('/api/admin/login',     wrap(adminLoginHandler));
+app.all('/api/admin/users',     wrap(adminUsersHandler));
+app.all('/api/admin/users/:id', wrapParams(adminUserByIdHandler, (r) => ({ id: String(r.params.id) })));
 
 export default app;

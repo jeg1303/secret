@@ -3,6 +3,7 @@ import { requireAuth } from '../../_lib/auth.js';
 import { getDB } from '../../_lib/db.js';
 import { v4 as uuidv4 } from 'uuid';
 import { getPusherServer } from '../../_lib/pusherServer.js';
+import { sendPushToUser } from '../../_lib/push.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -55,18 +56,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (error) return res.status(500).json({ error: 'Failed to send request' });
 
-  // Notify recipient in real time
+  // Notify recipient in real time + phone Web Push
   try {
-    await getPusherServer().trigger(`private-user-${target.id}`, 'friend-request', {
-      _id:       request.id,
-      from: {
-        _id:    me.id,
-        userId: me.userId,
-        name:   me.name,
-      },
-      status:    'pending',
-      createdAt: request.created_at,
-    });
+    await Promise.all([
+      getPusherServer().trigger(`private-user-${target.id}`, 'friend-request', {
+        _id:       request.id,
+        from: {
+          _id:    me.id,
+          userId: me.userId,
+          name:   me.name,
+        },
+        status:    'pending',
+        createdAt: request.created_at,
+      }),
+      sendPushToUser(String(target.id), {
+        title: 'New Friend Request',
+        body: `${me.name} sent you a friend request`,
+        tag: 'nnp-friend-req',
+        data: { kind: 'friend-request' },
+      }),
+    ]);
   } catch (err) {
     console.error('Pusher notify error:', err);
   }

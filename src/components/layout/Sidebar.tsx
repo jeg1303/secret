@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  MessageCircle, Users, UserPlus, Hash, User, Settings, LogOut, Sun, Moon
+  MessageCircle, Users, UserPlus, Hash, User, Settings, LogOut, Sun, Moon, ShieldCheck
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { authApi } from '../../lib/api';
@@ -10,19 +10,20 @@ import Avatar from './Avatar';
 import type { ActiveSection } from '../../types';
 
 const NAV: { id: ActiveSection; icon: React.ReactNode; label: string }[] = [
-  { id: 'chats',       icon: <MessageCircle size={20} />, label: 'Chats' },
-  { id: 'friends',     icon: <Users size={20} />,         label: 'Friends' },
-  { id: 'add-friend',  icon: <UserPlus size={20} />,      label: 'Add Friend' },
-  { id: 'groups',      icon: <Hash size={20} />,          label: 'Groups' },
-  { id: 'profile',     icon: <User size={20} />,          label: 'Profile' },
-  { id: 'settings',    icon: <Settings size={20} />,      label: 'Settings' },
+  { id: 'chats',      icon: <MessageCircle size={19} />, label: 'Chats' },
+  { id: 'friends',    icon: <Users size={19} />,         label: 'Friends' },
+  { id: 'add-friend', icon: <UserPlus size={19} />,      label: 'Add' },
+  { id: 'groups',     icon: <Hash size={19} />,          label: 'Groups' },
+  { id: 'profile',    icon: <User size={19} />,          label: 'Profile' },
+  { id: 'settings',   icon: <Settings size={19} />,      label: 'Settings' },
 ];
 
 interface SidebarProps {
   compact?: boolean;
+  onOpenAdmin?: () => void;
 }
 
-export default function Sidebar({ compact = false }: SidebarProps) {
+export default function Sidebar({ compact = false, onOpenAdmin }: SidebarProps) {
   const {
     user, activeSection, setActiveSection, theme, toggleTheme, clearAuth, setMobilePanel,
     conversations, groups,
@@ -46,64 +47,56 @@ export default function Sidebar({ compact = false }: SidebarProps) {
   }
 
   if (compact) {
-    // Mobile bottom bar
+    // Crisp mobile bottom navigation bar
     return (
-      <div className="flex items-center justify-around px-2 py-1 glass-bar border-t border-glass safe-area-inset-bottom">
-        {NAV.slice(0, 5).map(({ id, icon, label }) => {
+      <div
+        className="flex items-center justify-around px-1 pt-1.5 glass-bar border-t border-glass flex-shrink-0"
+        style={{ paddingBottom: 'max(0.45rem, env(safe-area-inset-bottom))' }}
+      >
+        {NAV.map(({ id, icon, label }) => {
           const badge = getBadge(id);
+          const isActive = activeSection === id;
           return (
             <button
               key={id}
               onClick={() => handleNav(id)}
-              className={`relative flex flex-col items-center gap-0.5 p-2 rounded-xl transition-all ${
-                activeSection === id
-                  ? 'text-brand-400'
-                  : 'text-surface-400 hover:text-surface-600 dark:hover:text-surface-300'
+              className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors ${
+                isActive
+                  ? 'text-white bg-white/10'
+                  : 'text-white/45 active:bg-white/5'
               }`}
             >
               {icon}
               {badge > 0 && (
-                <span className="absolute top-1 right-1.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-bold text-white flex items-center justify-center bg-gradient-to-br from-brand-500 to-violet-500 shadow">
+                <span className="absolute top-0.5 right-[22%] min-w-[16px] h-4 px-1 rounded-full text-[9px] font-bold text-white flex items-center justify-center bg-brand-500">
                   {badge > 99 ? '99+' : badge}
                 </span>
               )}
-              <span className="text-[10px] font-medium">{label}</span>
+              <span className="text-[10px] font-medium leading-none mt-0.5">{label}</span>
             </button>
           );
         })}
-        <button
-          onClick={() => handleNav('settings')}
-          className={`flex flex-col items-center gap-0.5 p-2 rounded-xl transition-all ${
-            activeSection === 'settings'
-              ? 'text-brand-500'
-              : 'text-surface-400 hover:text-surface-600 dark:hover:text-surface-300'
-          }`}
-        >
-          <Settings size={20} />
-          <span className="text-[10px] font-medium">Settings</span>
-        </button>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full glass-sidebar w-64 flex-shrink-0">
+    <div className="flex flex-col h-full glass-sidebar w-60 flex-shrink-0">
       {/* Logo */}
-      <div className="px-5 py-5 border-b border-glass">
+      <div className="px-4 py-4 border-b border-glass">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center glow-brand"
-            style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-gradient-to-br from-brand-500 to-violet-600 shadow-glow-sm">
             <MessageCircle size={18} className="text-white" />
           </div>
-          <div>
-            <div className="text-sm font-bold text-gradient">Naanga Naalu Peru</div>
-            <div className="text-[11px] text-surface-500">Private messaging</div>
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-gradient truncate">Naanga Naalu Peru</div>
+            <div className="text-[11px] text-white/40">Private messaging</div>
           </div>
         </div>
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
         {NAV.map(({ id, icon, label }) => {
           const badge = getBadge(id);
           return (
@@ -113,24 +106,30 @@ export default function Sidebar({ compact = false }: SidebarProps) {
               className={`sidebar-item ${activeSection === id ? 'active' : ''}`}
             >
               {icon}
-              <span className="flex-1 text-left">{label}</span>
+              <span className="flex-1 text-left">{label === 'Add' ? 'Add Friend' : label}</span>
               {badge > 0 && (
-                <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-bold text-white flex items-center justify-center bg-gradient-to-br from-brand-500 to-violet-500 shadow-glow-sm">
+                <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-bold text-white flex items-center justify-center bg-brand-500">
                   {badge > 99 ? '99+' : badge}
                 </span>
               )}
             </button>
           );
         })}
+        {onOpenAdmin && (
+          <button onClick={onOpenAdmin} className="sidebar-item">
+            <ShieldCheck size={19} className="text-emerald-400" />
+            <span className="flex-1 text-left">Admin Panel</span>
+          </button>
+        )}
       </nav>
 
       {/* Bottom */}
-      <div className="px-3 py-4 border-t border-glass space-y-1">
+      <div className="px-3 py-3 border-t border-glass space-y-1">
         <button onClick={toggleTheme} className="sidebar-item">
           {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-          {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
+          {theme === 'dark' ? 'Light Mode' : 'Dark Black'}
         </button>
-        <button onClick={handleLogout} className="sidebar-item" style={{ color: '#f87171' }}>
+        <button onClick={handleLogout} className="sidebar-item text-red-400 hover:bg-red-500/10 hover:text-red-300">
           <LogOut size={18} />
           Sign Out
         </button>
@@ -139,15 +138,14 @@ export default function Sidebar({ compact = false }: SidebarProps) {
       {/* User pill */}
       {user && (
         <div
-          className="mx-3 mb-4 p-3 rounded-2xl cursor-pointer transition-all"
-          style={{ background: 'rgba(99,102,241,0.08)', border: '1px solid rgba(99,102,241,0.15)' }}
+          className="mx-3 mb-3 p-2.5 rounded-2xl cursor-pointer transition-colors bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07]"
           onClick={() => handleNav('profile')}
         >
-          <div className="flex items-center gap-3">
-            <Avatar name={user.name} avatar={user.avatar} id={user._id} size="sm" online={true} />
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-semibold text-white/90 truncate">{user.name}</div>
-              <div className="text-xs text-surface-400 truncate">{user.userId}</div>
+          <div className="flex items-center gap-2.5">
+            <Avatar name={user.name} avatar={user.avatar} id={user._id} size="sm" online />
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-semibold text-white/90 truncate">{user.name}</div>
+              <div className="text-[10px] text-white/40 truncate font-mono">{user.userId}</div>
             </div>
           </div>
         </div>
