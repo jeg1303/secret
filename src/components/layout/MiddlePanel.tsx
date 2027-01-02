@@ -10,7 +10,7 @@ const GroupList = lazy(() => import('../groups/GroupList'));
 const ProfilePanel = lazy(() => import('../profile/ProfilePanel'));
 const SettingsPanel = lazy(() => import('../profile/SettingsPanel'));
 
-export default function MiddlePanel({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
+export default function MiddlePanel() {
   const activeSection = useAppStore((s) => s.activeSection);
 
   const content: Record<string, React.ReactNode> = {
@@ -20,7 +20,7 @@ export default function MiddlePanel({ onOpenAdmin }: { onOpenAdmin?: () => void 
     'add-friend': <AddFriend />,
     groups:       <GroupList />,
     profile:      <ProfilePanel />,
-    settings:     <SettingsPanel onOpenAdmin={onOpenAdmin} />,
+    settings:     <SettingsPanel />,
   };
 
   return (

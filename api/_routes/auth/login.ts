@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { getDB, getRawSql } from '../../_lib/db.js';
 import { signToken } from '../../_lib/auth.js';
 import { normalizeUsername } from '../../_lib/username.js';
+import { ensureUserStatusColumns, getRestrictionMessage } from '../../_lib/userStatus.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -17,9 +18,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const idClean = normalizeUsername(String(rawIdentifier));
   const emailClean = String(rawIdentifier).trim().toLowerCase();
 
+  await ensureUserStatusColumns().catch(() => {});
   const sql = getRawSql();
   const rows = await sql`
-    SELECT id, user_id, name, email, bio, avatar, password
+    SELECT id, user_id, name, email, bio, avatar, password, is_blocked, is_suspended, suspended_until, block_reason
     FROM users
     WHERE LOWER(email) = ${emailClean} OR LOWER(user_id) = ${idClean}
     LIMIT 1
@@ -28,6 +30,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (!user) {
     return res.status(401).json({ error: 'Invalid username/email or password' });
+  }
+
+  const restriction = getRestrictionMessage(user);
+  if (restriction) {
+    return res.status(403).json({ error: restriction });
   }
 
   if (String(user.password || '').startsWith('google_oauth_')) {

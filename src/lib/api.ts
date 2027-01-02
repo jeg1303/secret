@@ -148,6 +148,8 @@ export const conversationsApi = {
 export const callsApi = {
   signal: (data: { toUserId: string; type: string; payload?: unknown; convId?: string; callType?: 'voice' | 'video' }) =>
     api.post('/calls/signal', data),
+  getSignal: (id: string) => api.get(`/calls/signal?id=${encodeURIComponent(id)}`),
+  getPendingSignals: () => api.get('/calls/signal?pending=1'),
   getLogs: () => api.get('/calls'),
   saveLog: (data: {
     peerId: string;

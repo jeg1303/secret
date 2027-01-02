@@ -68,7 +68,7 @@ interface MessageNotifyPayload {
   message: Message;
 }
 
-function MainContent({ onOpenAdmin }: { onOpenAdmin: () => void }) {
+function MainContent() {
   const { mobilePanel, theme } = useAppStore();
   const activeGroupId = useAppStore((s) => s.activeGroupId);
 
@@ -92,29 +92,29 @@ function MainContent({ onOpenAdmin }: { onOpenAdmin: () => void }) {
 
   return (
     <div className="flex h-full w-full overflow-hidden relative">
-      {/* Desktop layout — sleek dark black shell */}
+      {/* Desktop layout — zero admin button exposed to users */}
       <div className="hidden md:flex h-full w-full relative z-10 min-h-0 p-2">
         <div className="h-full flex rounded-3xl overflow-hidden glass-shell w-full min-h-0">
-          <Sidebar onOpenAdmin={onOpenAdmin} />
-          <MiddlePanel onOpenAdmin={onOpenAdmin} />
+          <Sidebar />
+          <MiddlePanel />
           <div className="flex-1 flex flex-col min-h-0 min-w-0">
             {chatPane}
           </div>
         </div>
       </div>
 
-      {/* Mobile layout — full width, zero dead gap, snappy transitions */}
+      {/* Mobile layout */}
       <div className="flex md:hidden h-full w-full flex-col relative z-10 min-h-0">
         <div className="flex-1 overflow-hidden relative min-h-0">
           {mobilePanel === 'chat' ? (
             <div className="h-full w-full flex flex-col min-h-0">{chatPane}</div>
           ) : (
             <div className="h-full w-full flex flex-col min-h-0">
-              <MiddlePanel onOpenAdmin={onOpenAdmin} />
+              <MiddlePanel />
             </div>
           )}
         </div>
-        {mobilePanel !== 'chat' && <Sidebar compact onOpenAdmin={onOpenAdmin} />}
+        {mobilePanel !== 'chat' && <Sidebar compact />}
       </div>
     </div>
   );
@@ -127,6 +127,21 @@ function InnerApp() {
   const [showAdmin, setShowAdmin] = useState(
     () => window.location.pathname === '/admin' || window.location.hash === '#admin'
   );
+
+  // Allow opening the hidden Admin Portal directly via /admin or #admin
+  useEffect(() => {
+    const sync = () => {
+      if (window.location.pathname === '/admin' || window.location.hash === '#admin') {
+        setShowAdmin(true);
+      }
+    };
+    window.addEventListener('hashchange', sync);
+    window.addEventListener('popstate', sync);
+    return () => {
+      window.removeEventListener('hashchange', sync);
+      window.removeEventListener('popstate', sync);
+    };
+  }, []);
   const [showPushBanner, setShowPushBanner] = useState(false);
   const [enablingPush, setEnablingPush] = useState(false);
 
@@ -158,6 +173,7 @@ function InnerApp() {
   }
   const callSignalRef = useRef<((sig: CallSignal) => void) | null>(null);
   const activeCallRef = useRef<CallState | null>(null);
+  const seenSignalIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     activeCallRef.current = activeCall;
@@ -306,51 +322,103 @@ function InnerApp() {
       }
     });
 
-    userChannel.bind(
-      'call-signal',
-      (data: {
-        from: { id: string; name: string; avatar?: string };
-        type: string;
-        payload: unknown;
-        convId: string;
-        callType: 'voice' | 'video';
-      }) => {
-        if (data.type === 'call-offer') {
-          if (activeCallRef.current) {
-            callsApi.signal({
-              toUserId: data.from.id,
-              type: 'call-busy',
-              convId: data.convId,
-              callType: data.callType ?? 'voice',
-            }).catch(() => {});
-            return;
-          }
-          setIncomingCall({
-            type: data.callType ?? 'voice',
-            convId: data.convId,
-            remoteUser: { id: data.from.id, name: data.from.name, avatar: data.from.avatar },
-            direction: 'incoming',
-            offer: data.payload as RTCSessionDescriptionInit,
-          });
-          if (useAppStore.getState().notificationsEnabled) {
-            showCallNotification({
-              callerName: data.from.name,
-              callType: data.callType ?? 'voice',
-              avatar: data.from.avatar,
-              convId: data.convId,
-            });
-          }
-        } else {
-          if (data.type === 'call-end') {
-            setIncomingCall((cur) => (cur && cur.remoteUser.id === data.from.id ? null : cur));
-            closeCallNotification();
-          }
-          callSignalRef.current?.({ type: data.type, payload: data.payload });
+    const handleIncomingSignal = async (data: {
+      id?: string;
+      signalId?: string;
+      fetchRef?: boolean;
+      from: { id: string; name: string; avatar?: string };
+      type: string;
+      payload: unknown;
+      convId: string;
+      callType: 'voice' | 'video';
+    }) => {
+      const sigId = data.signalId || data.id;
+      if (sigId) {
+        if (seenSignalIdsRef.current.has(sigId)) return;
+        seenSignalIdsRef.current.add(sigId);
+        if (seenSignalIdsRef.current.size > 200) {
+          const first = seenSignalIdsRef.current.values().next().value;
+          if (first) seenSignalIdsRef.current.delete(first);
         }
       }
-    );
+
+      // If Pusher only sent a reference because SDP exceeded 5 KB, fetch the full signal from Postgres!
+      let full = data;
+      if (data.fetchRef && sigId) {
+        try {
+          const r = await callsApi.getSignal(sigId);
+          full = r.data;
+        } catch (err) {
+          console.error('[call-signal] failed to fetch full SDP:', err);
+          return;
+        }
+      }
+
+      if (full.type === 'call-offer') {
+        if (activeCallRef.current) {
+          callsApi.signal({
+            toUserId: full.from.id,
+            type: 'call-busy',
+            convId: full.convId,
+            callType: full.callType ?? 'voice',
+          }).catch(() => {});
+          return;
+        }
+        setIncomingCall({
+          type: full.callType ?? 'voice',
+          convId: full.convId,
+          remoteUser: { id: full.from.id, name: full.from.name, avatar: full.from.avatar },
+          direction: 'incoming',
+          offer: full.payload as RTCSessionDescriptionInit,
+        });
+        if (useAppStore.getState().notificationsEnabled) {
+          showCallNotification({
+            callerName: full.from.name,
+            callType: full.callType ?? 'voice',
+            avatar: full.from.avatar,
+            convId: full.convId,
+          });
+        }
+      } else {
+        if (full.type === 'call-end') {
+          setIncomingCall((cur) => (cur && cur.remoteUser.id === full.from.id ? null : cur));
+          closeCallNotification();
+        }
+        callSignalRef.current?.({ type: full.type, payload: full.payload });
+      }
+    };
+
+    userChannel.bind('call-signal', handleIncomingSignal);
+
+    userChannel.bind('account-restricted', (data: { message?: string }) => {
+      toast.error(data?.message || 'Your account has been restricted by an admin', { duration: 6000 });
+      useAppStore.getState().clearAuth();
+    });
+
+    userChannel.bind('admin-announcement', (data: { title?: string; message?: string }) => {
+      if (useAppStore.getState().soundEnabled) playMessageSound();
+      toast(`${data.title || 'Announcement'}: ${data.message || ''}`, { icon: '📢', duration: 7000 });
+    });
+
+    // Fallback poll for missed/delayed call signals (handles mobile Wi-Fi switches & Pusher hiccups!)
+    const pollSignals = () => {
+      if (document.hidden) return;
+      callsApi.getPendingSignals()
+        .then((r) => {
+          const list = r.data?.signals || [];
+          for (const sig of list) handleIncomingSignal(sig);
+        })
+        .catch(() => {});
+    };
+    const pollInterval = setInterval(pollSignals, 3000);
+    window.addEventListener('focus', pollSignals);
+    document.addEventListener('visibilitychange', pollSignals);
+    pollSignals();
 
     return () => {
+      clearInterval(pollInterval);
+      window.removeEventListener('focus', pollSignals);
+      document.removeEventListener('visibilitychange', pollSignals);
       userChannel.unbind_all();
       pusher.unsubscribe(`private-user-${user._id}`);
     };
@@ -390,7 +458,7 @@ function InnerApp() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
             >
-              <AuthPage onOpenAdmin={() => setShowAdmin(true)} />
+              <AuthPage />
             </motion.div>
           ) : (
             <motion.div
@@ -401,7 +469,7 @@ function InnerApp() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
             >
-              <MainContent onOpenAdmin={() => setShowAdmin(true)} />
+              <MainContent />
             </motion.div>
           )}
         </AnimatePresence>

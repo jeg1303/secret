@@ -458,8 +458,9 @@ export default function CallModal({ call, onClose, onSignalRef }: Props) {
         }
       } catch (err) {
         console.error('Call init error:', err);
-        setMicError('Mic access blocked');
-        toast.error('Please allow microphone access in your browser/phone settings');
+        const msg = err instanceof Error ? err.message : 'Call failed to start';
+        setMicError(msg.includes('Micro') ? 'Mic access blocked' : 'Call failed');
+        toast.error(msg.includes('Micro') || msg.includes('Permission') ? 'Please allow microphone access in your browser/phone settings' : `Call error: ${msg}`);
         if (mounted) finishCall('ended', true);
       }
     }
@@ -640,7 +641,7 @@ export default function CallModal({ call, onClose, onSignalRef }: Props) {
         ) : (
           <motion.div
             key="full-call"
-            className="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-black/95 sm:bg-black/85 sm:p-4"
+            className="keep-dark fixed inset-0 z-[200] flex flex-col items-center justify-center bg-black/95 sm:bg-black/85 sm:p-4"
             style={{
               paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
               paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',

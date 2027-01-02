@@ -11,6 +11,7 @@ import {
   isValidUsername,
   normalizeUsername,
 } from '../../_lib/username.js';
+import { ensureUserStatusColumns } from '../../_lib/userStatus.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const admin = requireAdmin(req, res);
@@ -22,12 +23,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     await Promise.all([
       ensurePushTable().catch(() => {}),
       ensureUsernameIndex().catch(() => {}),
+      ensureUserStatusColumns().catch(() => {}),
     ]);
     const [users, counts] = await Promise.all([
       sql`
         SELECT
           u.id, u.user_id, u.name, u.email, u.bio, u.avatar,
           u.is_online, u.last_seen, u.created_at,
+          COALESCE(u.is_blocked, false) AS is_blocked,
+          COALESCE(u.is_suspended, false) AS is_suspended,
+          u.suspended_until,
+          COALESCE(u.block_reason, '') AS block_reason,
           (SELECT COUNT(*)::int FROM push_subscriptions ps WHERE ps.user_id = u.id) AS push_devices
         FROM users u
         ORDER BY u.created_at DESC
@@ -36,6 +42,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         SELECT
           (SELECT COUNT(*)::int FROM users) AS total_users,
           (SELECT COUNT(*)::int FROM users WHERE is_online = true) AS online_users,
+          (SELECT COUNT(*)::int FROM users WHERE COALESCE(is_blocked, false) = true) AS blocked_users,
+          (SELECT COUNT(*)::int FROM users WHERE COALESCE(is_suspended, false) = true) AS suspended_users,
           (SELECT COUNT(*)::int FROM conversations) AS total_conversations,
           (SELECT COUNT(*)::int FROM groups) AS total_groups,
           (SELECT COUNT(*)::int FROM messages) AS total_messages,

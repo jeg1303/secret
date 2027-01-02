@@ -21,7 +21,7 @@ declare global {
   }
 }
 
-export default function AuthPage({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
+export default function AuthPage() {
   const [mode, setMode] = useState<Mode>('login');
   const [loading, setLoading] = useState(false);
   const [showPass, setShowPass] = useState(false);
@@ -377,17 +377,8 @@ export default function AuthPage({ onOpenAdmin }: { onOpenAdmin?: () => void }) 
           </AnimatePresence>
         </div>
 
-        <div className="text-center mt-5 space-y-2">
+        <div className="text-center mt-5">
           <p className="text-xs text-white/30">Private & encrypted for your circle.</p>
-          {onOpenAdmin && (
-            <button
-              type="button"
-              onClick={onOpenAdmin}
-              className="text-xs text-white/45 hover:text-white underline underline-offset-4 transition-colors"
-            >
-              Admin Login
-            </button>
-          )}
         </div>
       </motion.div>
     </div>

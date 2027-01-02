@@ -29,7 +29,7 @@ export default function IncomingCall({ call, onAccept, onReject }: Props) {
 
   return (
     <motion.div
-      className="fixed top-4 right-4 left-4 sm:left-auto z-[300] glass-strong rounded-3xl p-5 sm:w-80 shadow-2xl overflow-hidden"
+      className="keep-dark fixed top-4 right-4 left-4 sm:left-auto z-[300] glass-strong rounded-3xl p-5 sm:w-80 shadow-2xl overflow-hidden"
       initial={{ y: -40, opacity: 0, scale: 0.94 }}
       animate={{ y: 0, opacity: 1, scale: 1 }}
       exit={{ y: -40, opacity: 0, scale: 0.94 }}

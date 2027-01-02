@@ -59,6 +59,9 @@ import adminLoginHandler from './_routes/admin/login.js';
 import adminUsersHandler from './_routes/admin/users.js';
 import adminUserByIdHandler from './_routes/admin/userById.js';
 import adminResetCodeHandler from './_routes/admin/resetCode.js';
+import adminUserStatusHandler from './_routes/admin/userStatus.js';
+import adminAnnounceHandler from './_routes/admin/announce.js';
+import getFileHandler from './_routes/files/getFile.js';
 
 // ── adapter: Express req/res → VercelRequest/VercelResponse ──────────────────
 type Handler = (req: VercelRequest, res: VercelResponse) => Promise<unknown>;
@@ -169,10 +172,15 @@ app.all('/api/notifications/vapid-key', wrap(vapidKeyHandler));
 app.all('/api/notifications/subscribe', wrap(pushSubscribeHandler));
 app.all('/api/notifications/test',      wrap(pushTestHandler));
 
+// ── files (Postgres fallback storage for photos & documents) ──────────────────
+app.all('/api/files/:id', wrapParams(getFileHandler, (r) => ({ id: String(r.params.id) })));
+
 // ── admin ─────────────────────────────────────────────────────────────────────
 app.all('/api/admin/login',                wrap(adminLoginHandler));
+app.all('/api/admin/announce',             wrap(adminAnnounceHandler));
 app.all('/api/admin/users',                wrap(adminUsersHandler));
-app.all('/api/admin/users/:id/reset-code', wrapParams(adminResetCodeHandler, (r) => ({ id: String(r.params.id) })));
-app.all('/api/admin/users/:id',            wrapParams(adminUserByIdHandler,  (r) => ({ id: String(r.params.id) })));
+app.all('/api/admin/users/:id/reset-code', wrapParams(adminResetCodeHandler,  (r) => ({ id: String(r.params.id) })));
+app.all('/api/admin/users/:id/status',     wrapParams(adminUserStatusHandler, (r) => ({ id: String(r.params.id) })));
+app.all('/api/admin/users/:id',            wrapParams(adminUserByIdHandler,   (r) => ({ id: String(r.params.id) })));
 
 export default app;

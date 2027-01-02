@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getDB } from './db.js';
+import { getRawSql } from './db.js';
+import { ensureUserStatusColumns, getRestrictionMessage } from './userStatus.js';
 
 const JWT_SECRET = process.env.JWT_SECRET!;
 if (!JWT_SECRET) console.error('JWT_SECRET is not set');
@@ -31,16 +32,25 @@ export async function requireAuth(
   const token = auth.slice(7);
   try {
     const payload = verifyToken(token);
-    const db = getDB();
+    await ensureUserStatusColumns().catch(() => {});
+    const sql = getRawSql();
 
-    const { data: user, error } = await db
-      .from('users')
-      .select('id, user_id, name')
-      .eq('id', payload.id)
-      .single();
+    const rows = await sql`
+      SELECT id, user_id, name, is_blocked, is_suspended, suspended_until, block_reason
+      FROM users
+      WHERE id = ${payload.id}
+      LIMIT 1
+    `;
+    const user = rows[0] as any;
 
-    if (error || !user) {
+    if (!user) {
       res.status(401).json({ error: 'User not found' });
+      return null;
+    }
+
+    const restriction = getRestrictionMessage(user);
+    if (restriction) {
+      res.status(403).json({ error: restriction, restricted: true });
       return null;
     }
 

@@ -324,3 +324,125 @@ html:not(.dark) body::before {
     pointer-events: none;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   LIGHT MODE HIGH-CONTRAST OVERRIDES
+   Makes every screen razor-sharp and readable in Light Mode while keeping
+   solid colored buttons, avatars, outgoing bubbles, and .keep-dark overlays
+   crisp white text.
+   ═══════════════════════════════════════════════════════════════════════════ */
+html:not(.dark) {
+  color: #0f172a;
+}
+
+html:not(.dark) .glass-strong,
+html:not(.dark) .glass-dark {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.14);
+}
+html:not(.dark) .keep-dark.glass-strong,
+html:not(.dark) .keep-dark .glass-strong,
+html:not(.dark) .keep-dark .glass-pill {
+  background: rgba(10, 10, 14, 0.92);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+}
+
+html:not(.dark) .glass-pill {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+html:not(.dark) .conv-item:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+html:not(.dark) .conv-item.active {
+  background: rgba(99, 102, 241, 0.12);
+  border-color: rgba(99, 102, 241, 0.25);
+}
+
+/* Automatically convert white-on-dark utility classes to dark-on-light outside .keep-dark / solid buttons */
+html:not(.dark) :not(.keep-dark):not(.keep-dark *):not(.btn-primary):not(.btn-danger):not(.message-bubble-out):not(.bg-brand-500):not(.bg-brand-600):not(.bg-red-500):not(.bg-red-600):not(.bg-emerald-500):not(.bg-emerald-600):not([class*="bg-gradient-to-"]) > .text-white,
+html:not(.dark) :is(h1, h2, h3, h4, p, span, div, label, button, code, a).text-white:not(.keep-dark *):not(.btn-primary):not(.btn-danger):not(.message-bubble-out):not(.message-bubble-out *):not(.bg-brand-500):not(.bg-brand-600):not(.bg-red-500):not(.bg-red-600):not(.bg-emerald-500):not(.bg-emerald-600):not([class*="bg-gradient-to-"]):not([class*="bg-violet-"]):not([class*="bg-indigo-"]):not([class*="bg-blue-"]):not([class*="bg-cyan-"]):not([class*="bg-teal-"]):not([class*="bg-rose-"]):not([class*="bg-pink-"]):not([class*="bg-orange-"]):not([class*="bg-amber-"]):not([class*="bg-black"]) {
+  color: #0f172a;
+}
+
+html:not(.dark) [class*="text-white/9"]:not(.keep-dark *):not(.message-bubble-out *):not(.btn-primary *):not([class*="bg-brand-"]):not([class*="bg-red-"]):not([class*="bg-emerald-"]),
+html:not(.dark) [class*="text-white/8"]:not(.keep-dark *):not(.message-bubble-out *):not(.btn-primary *):not([class*="bg-brand-"]):not([class*="bg-red-"]):not([class*="bg-emerald-"]) {
+  color: #0f172a;
+}
+
+html:not(.dark) [class*="text-white/7"]:not(.keep-dark *):not(.message-bubble-out *):not(.btn-primary *),
+html:not(.dark) [class*="text-white/6"]:not(.keep-dark *):not(.message-bubble-out *):not(.btn-primary *) {
+  color: #334155;
+}
+
+html:not(.dark) [class*="text-white/5"]:not(.keep-dark *):not(.message-bubble-out *):not(.btn-primary *),
+html:not(.dark) [class*="text-white/4"]:not(.keep-dark *):not(.message-bubble-out *):not(.btn-primary *),
+html:not(.dark) [class*="text-white/3"]:not(.keep-dark *):not(.message-bubble-out *):not(.btn-primary *),
+html:not(.dark) [class*="text-white/2"]:not(.keep-dark *):not(.message-bubble-out *):not(.btn-primary *) {
+  color: #64748b;
+}
+
+html:not(.dark) [class*="bg-white/["]:not(.keep-dark *):not(.message-bubble-out *),
+html:not(.dark) .bg-white\/5:not(.keep-dark *):not(.message-bubble-out *),
+html:not(.dark) .bg-white\/10:not(.keep-dark *):not(.message-bubble-out *),
+html:not(.dark) .bg-white\/15:not(.keep-dark *):not(.message-bubble-out *) {
+  background-color: rgba(15, 23, 42, 0.06);
+}
+
+html:not(.dark) [class*="border-white/"]:not(.keep-dark *):not(.message-bubble-out *) {
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+html:not(.dark) [class*="divide-white/"] > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+html:not(.dark) .text-brand-300,
+html:not(.dark) .text-brand-400 {
+  color: #4f46e5;
+}
+
+html:not(.dark) .text-emerald-300,
+html:not(.dark) .text-emerald-400 {
+  color: #059669;
+}
+
+html:not(.dark) .text-amber-300,
+html:not(.dark) .text-amber-400 {
+  color: #b45309;
+}
+
+html:not(.dark) .text-red-400 {
+  color: #dc2626;
+}
+
+html:not(.dark) .bg-black.flex,
+html:not(.dark) .bg-black.min-h-screen {
+  background-color: #f1f5f9;
+}
+
+/* Keep icons & text inside solid colored pills/buttons/avatars crisp white in Light Mode */
+html:not(.dark) .bg-brand-500,
+html:not(.dark) .bg-brand-600,
+html:not(.dark) .bg-red-500,
+html:not(.dark) .bg-red-600,
+html:not(.dark) .bg-emerald-500,
+html:not(.dark) .bg-emerald-600,
+html:not(.dark) .message-bubble-out,
+html:not(.dark) .message-bubble-out *,
+html:not(.dark) .btn-primary,
+html:not(.dark) .btn-primary *,
+html:not(.dark) .btn-danger,
+html:not(.dark) .btn-danger * {
+  color: #ffffff;
+}
+
+html:not(.dark) ::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.18);
+}
+html:not(.dark) ::-webkit-scrollbar-thumb:hover {
+  background: rgba(99, 102, 241, 0.45);
+}

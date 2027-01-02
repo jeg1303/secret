@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  MessageCircle, Phone, Users, UserPlus, Hash, User, Settings, LogOut, Sun, Moon, ShieldCheck
+  MessageCircle, Phone, Users, UserPlus, Hash, User, Settings, LogOut, Sun, Moon
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { authApi } from '../../lib/api';
@@ -23,10 +23,9 @@ const MOBILE_NAV: ActiveSection[] = ['chats', 'calls', 'friends', 'add-friend', 
 
 interface SidebarProps {
   compact?: boolean;
-  onOpenAdmin?: () => void;
 }
 
-export default function Sidebar({ compact = false, onOpenAdmin }: SidebarProps) {
+export default function Sidebar({ compact = false }: SidebarProps) {
   const {
     user, activeSection, setActiveSection, theme, toggleTheme, clearAuth, setMobilePanel,
     conversations, groups,
@@ -116,12 +115,6 @@ export default function Sidebar({ compact = false, onOpenAdmin }: SidebarProps) 
             </button>
           );
         })}
-        {onOpenAdmin && (
-          <button onClick={onOpenAdmin} className="sidebar-item">
-            <ShieldCheck size={19} className="text-emerald-400" />
-            <span className="flex-1 text-left">Admin Panel</span>
-          </button>
-        )}
       </nav>
 
       {/* Bottom */}

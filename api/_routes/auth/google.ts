@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getRawSql } from '../../_lib/db.js';
 import { signToken } from '../../_lib/auth.js';
 import { ensureUsernameIndex, generateUniqueUsername } from '../../_lib/username.js';
+import { ensureUserStatusColumns, getRestrictionMessage } from '../../_lib/userStatus.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -43,10 +44,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const email = info.email.toLowerCase().trim();
     const sql = getRawSql();
-    await ensureUsernameIndex().catch(() => {});
+    await Promise.all([
+      ensureUsernameIndex().catch(() => {}),
+      ensureUserStatusColumns().catch(() => {}),
+    ]);
 
     const existing = await sql`
-      SELECT id, user_id, name, email, bio, avatar
+      SELECT id, user_id, name, email, bio, avatar, is_blocked, is_suspended, suspended_until, block_reason
       FROM users
       WHERE LOWER(email) = ${email}
       LIMIT 1
@@ -57,6 +61,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (existing.length) {
       user = existing[0];
+      const restriction = getRestrictionMessage(user);
+      if (restriction) {
+        return res.status(403).json({ error: restriction });
+      }
       await sql`
         UPDATE users
         SET is_online = true, last_seen = NOW(),

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Sun, Moon, LogOut, Shield, Bell, BellOff, Volume2, VolumeX, Lock, Info,
-  CheckCircle2, Smartphone, ShieldCheck, KeyRound, Trash2, Send, AlertTriangle, X,
+  CheckCircle2, Smartphone, KeyRound, Trash2, Send, AlertTriangle, X, User,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../../store/useAppStore';
@@ -19,11 +19,12 @@ import {
 } from '../../lib/notifications';
 import Spinner from '../layout/Spinner';
 
-export default function SettingsPanel({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
+export default function SettingsPanel() {
   const {
     theme,
     toggleTheme,
     clearAuth,
+    setActiveSection,
     notificationsEnabled,
     soundEnabled,
     toggleNotifications,
@@ -293,20 +294,18 @@ export default function SettingsPanel({ onOpenAdmin }: { onOpenAdmin?: () => voi
           </div>
         </section>
 
-        {/* Admin Portal */}
-        {onOpenAdmin && (
-          <section>
-            <div className="card overflow-hidden">
-              <button
-                onClick={onOpenAdmin}
-                className="w-full flex items-center gap-3 px-4 py-3 text-emerald-400 hover:bg-emerald-500/10 transition-colors"
-              >
-                <ShieldCheck size={18} />
-                <span className="text-sm font-medium">Open Admin Panel</span>
-              </button>
-            </div>
-          </section>
-        )}
+        {/* Quick Profile access (helpful on mobile!) */}
+        <section>
+          <div className="card overflow-hidden">
+            <button
+              onClick={() => setActiveSection('profile')}
+              className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/5 transition-colors"
+            >
+              <User size={18} className="text-brand-400" />
+              <span className="text-sm font-medium">Edit Profile & @username</span>
+            </button>
+          </div>
+        </section>
 
         {/* About */}
         <section>
