@@ -124,10 +124,19 @@ function MainContent() {
 }
 
 function InnerApp() {
-  const { user, token, setAuth, theme, chatAccent, chatWallpaper, appLockPin, pendingCall, setPendingCall, totalUnread } = useAppStore();
+  const {
+    user, token, setAuth, theme, chatAccent, chatWallpaper,
+    appLockPin, biometricEnabled, biometricCredId,
+    pendingCall, setPendingCall, totalUnread,
+  } = useAppStore();
   const [incomingCall, setIncomingCall] = useState<CallState | null>(null);
   const [activeCall, setActiveCall] = useState<CallState | null>(null);
-  const [appUnlocked, setAppUnlocked] = useState(() => !useAppStore.getState().appLockPin);
+  const hasAppLock = Boolean(appLockPin || (biometricEnabled && biometricCredId));
+  const [appUnlocked, setAppUnlocked] = useState(() => {
+    const s = useAppStore.getState();
+    return !(s.appLockPin || (s.biometricEnabled && s.biometricCredId));
+  });
+  const hiddenAtRef = useRef<number | null>(null);
   const [showAdmin, setShowAdmin] = useState(
     () => window.location.pathname === '/admin' || window.location.hash === '#admin'
   );
@@ -137,10 +146,33 @@ function InnerApp() {
     applyChatTheme(chatAccent, chatWallpaper, theme);
   }, [chatAccent, chatWallpaper, theme]);
 
-  // If user clears PIN, ensure unlocked
+  // If user clears PIN and biometrics, ensure unlocked
   useEffect(() => {
-    if (!appLockPin) setAppUnlocked(true);
-  }, [appLockPin]);
+    if (!hasAppLock) setAppUnlocked(true);
+  }, [hasAppLock]);
+
+  // Re-lock after app stays in background for 60s+ (skipped during active calls)
+  useEffect(() => {
+    const onVis = () => {
+      if (document.hidden) {
+        hiddenAtRef.current = Date.now();
+      } else if (hiddenAtRef.current && Date.now() - hiddenAtRef.current > 60_000) {
+        hiddenAtRef.current = null;
+        const s = useAppStore.getState();
+        if (
+          s.user &&
+          !activeCallRef.current &&
+          (s.appLockPin || (s.biometricEnabled && s.biometricCredId))
+        ) {
+          setAppUnlocked(false);
+        }
+      } else {
+        hiddenAtRef.current = null;
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   // Allow opening the hidden Admin Portal directly via /admin or #admin
   useEffect(() => {
@@ -528,9 +560,14 @@ function InnerApp() {
       {/* Global Viewable User Profile Modal */}
       <UserProfileModal />
 
-      {/* 4-digit App Lock PIN screen */}
-      {user && appLockPin && !appUnlocked && !showAdmin && (
-        <AppLockScreen expectedPin={appLockPin} onUnlock={() => setAppUnlocked(true)} />
+      {/* App Lock (Fingerprint / Face ID / 4-digit PIN) */}
+      {user && hasAppLock && !appUnlocked && !showAdmin && (
+        <AppLockScreen
+          expectedPin={appLockPin}
+          biometricEnabled={biometricEnabled}
+          biometricCredId={biometricCredId}
+          onUnlock={() => setAppUnlocked(true)}
+        />
       )}
 
       {/* Admin Portal */}

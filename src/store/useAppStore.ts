@@ -31,9 +31,12 @@ interface AppState {
   setChatAccent: (id: string) => void;
   setChatWallpaper: (id: string) => void;
 
-  // App Lock PIN
+  // App Lock PIN & Biometrics (Fingerprint / Face ID / Windows Hello)
   appLockPin: string;
   setAppLockPin: (pin: string) => void;
+  biometricEnabled: boolean;
+  biometricCredId: string;
+  setBiometric: (enabled: boolean, credId?: string) => void;
 
   // Muted chats / groups
   mutedIds: string[];
@@ -108,6 +111,8 @@ export const useAppStore = create<AppState>()(
           activeGroupId: null,
           pendingCall: null,
           viewProfile: null,
+          biometricEnabled: false,
+          biometricCredId: '',
           conversations: [],
           groups: [],
           totalUnread: 0,
@@ -125,6 +130,10 @@ export const useAppStore = create<AppState>()(
 
       appLockPin: '',
       setAppLockPin: (pin) => set({ appLockPin: pin }),
+      biometricEnabled: false,
+      biometricCredId: '',
+      setBiometric: (enabled, credId = '') =>
+        set({ biometricEnabled: enabled, biometricCredId: enabled ? credId : '' }),
 
       mutedIds: [],
       toggleMuteChat: (id) =>
@@ -254,6 +263,8 @@ export const useAppStore = create<AppState>()(
         chatAccent: s.chatAccent,
         chatWallpaper: s.chatWallpaper,
         appLockPin: s.appLockPin,
+        biometricEnabled: s.biometricEnabled,
+        biometricCredId: s.biometricCredId,
         mutedIds: s.mutedIds,
         notificationsEnabled: s.notificationsEnabled,
         soundEnabled: s.soundEnabled,

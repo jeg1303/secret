@@ -1,4 +1,4 @@
-const CACHE = 'niro-v10';
+const CACHE = 'niro-v11';
 const PRECACHE = ['/'];
 
 self.addEventListener('install', (e) => {

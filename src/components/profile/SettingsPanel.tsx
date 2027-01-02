@@ -2,12 +2,18 @@ import React, { useEffect, useState } from 'react';
 import {
   Sun, Moon, LogOut, Shield, Bell, BellOff, Volume2, VolumeX, Lock, Info,
   CheckCircle2, Smartphone, KeyRound, Trash2, Send, AlertTriangle, X, User,
-  Palette, EyeOff, Ban, Star,
+  Palette, EyeOff, Ban, Star, Fingerprint,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../../store/useAppStore';
 import api, { authApi, getErrorMessage, usersApi } from '../../lib/api';
 import { CHAT_ACCENTS, CHAT_WALLPAPERS } from '../../lib/themes';
+import {
+  getBiometricLabel,
+  isBiometricAvailable,
+  registerBiometric,
+  verifyBiometric,
+} from '../../lib/biometrics';
 import { disconnectPusher } from '../../lib/pusher';
 import Avatar from '../layout/Avatar';
 import {
@@ -35,6 +41,9 @@ export default function SettingsPanel() {
     setChatWallpaper,
     appLockPin,
     setAppLockPin,
+    biometricEnabled,
+    biometricCredId,
+    setBiometric,
     clearAuth,
     setActiveSection,
     setActiveConv,
@@ -54,6 +63,9 @@ export default function SettingsPanel() {
   // Privacy / Security / Starred / Blocked states
   const [showPinModal, setShowPinModal] = useState(false);
   const [pinInput, setPinInput] = useState('');
+  const [bioAvailable, setBioAvailable] = useState(false);
+  const [bioBusy, setBioBusy] = useState(false);
+  const bioLabel = getBiometricLabel();
   const [showBlocked, setShowBlocked] = useState(false);
   const [blockedList, setBlockedList] = useState<{ _id: string; userId: string; name: string; avatar: string }[]>([]);
   const [showStarred, setShowStarred] = useState(false);
@@ -73,6 +85,7 @@ export default function SettingsPanel() {
 
   useEffect(() => {
     isPushSubscribed().then(setPushOn);
+    isBiometricAvailable().then(setBioAvailable);
   }, []);
 
   async function handleTogglePhonePush() {
@@ -239,6 +252,38 @@ export default function SettingsPanel() {
     toast.success('4-digit App Lock PIN enabled!');
   }
 
+  async function handleToggleBiometric() {
+    if (!user || bioBusy) return;
+    setBioBusy(true);
+    try {
+      if (biometricEnabled) {
+        if (biometricCredId) {
+          const check = await verifyBiometric(biometricCredId);
+          if (!check.ok && !check.unavailable) {
+            toast.error(check.reason || 'Biometric verification cancelled');
+            return;
+          }
+        }
+        setBiometric(false, '');
+        toast.success(`${bioLabel} unlock turned off`);
+      } else {
+        const res = await registerBiometric({ _id: user._id, userId: user.userId, name: user.name });
+        if (res.ok && res.credentialId) {
+          setBiometric(true, res.credentialId);
+          toast.success(
+            appLockPin
+              ? `${bioLabel} enabled!`
+              : `${bioLabel} enabled! Tip: set a 4-digit PIN too as backup.`
+          );
+        } else {
+          toast.error(res.reason || 'Could not enable biometrics');
+        }
+      }
+    } finally {
+      setBioBusy(false);
+    }
+  }
+
   return (
     <div className="flex flex-col h-full">
       <div className="px-4 pt-5 pb-3">
@@ -359,13 +404,42 @@ export default function SettingsPanel() {
             </button>
 
             <button
+              onClick={handleToggleBiometric}
+              disabled={bioBusy}
+              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left disabled:opacity-60"
+            >
+              <Fingerprint size={18} className={biometricEnabled ? 'text-emerald-400' : 'text-brand-400'} />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium text-white">Fingerprint & Face Unlock</div>
+                <div className="text-xs text-white/45 truncate">
+                  {biometricEnabled
+                    ? `Active — ${bioLabel}`
+                    : bioAvailable
+                    ? `Tap to set up ${bioLabel}`
+                    : 'Not supported on this device/browser'}
+                </div>
+              </div>
+              <div className={`w-10 h-5 rounded-full transition-colors ${biometricEnabled ? 'bg-emerald-500' : 'bg-white/15'} flex items-center flex-shrink-0`}>
+                <div className={`w-4 h-4 bg-white rounded-full shadow transition-transform mx-0.5 ${biometricEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
+              </div>
+            </button>
+
+            <button
               onClick={() => { setPinInput(''); setShowPinModal(true); }}
               className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left"
             >
               <Lock size={18} className={appLockPin ? 'text-emerald-400' : 'text-brand-400'} />
               <div className="flex-1">
                 <div className="text-sm font-medium text-white">App Lock (4-digit PIN)</div>
-                <div className="text-xs text-white/45">{appLockPin ? 'Enabled — tap to change or disable' : 'Protect NIRO with a PIN'}</div>
+                <div className="text-xs text-white/45">
+                  {appLockPin
+                    ? biometricEnabled
+                      ? 'Backup PIN enabled — tap to change or turn off'
+                      : 'Enabled — tap to change or disable'
+                    : biometricEnabled
+                    ? 'Optional backup if biometrics fail'
+                    : 'Protect NIRO with a PIN'}
+                </div>
               </div>
               <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${appLockPin ? 'bg-emerald-500/15 text-emerald-400' : 'bg-white/10 text-white/45'}`}>
                 {appLockPin ? 'On' : 'Off'}
