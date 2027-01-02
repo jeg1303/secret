@@ -1,24 +1,22 @@
 /**
- * Merged handler for two formerly-separate dynamic routes:
+ * Merged handler for two dynamic routes:
  *
  *   PATCH  /api/friends/request/:id  → accept or reject a friend request
  *   DELETE /api/friends/:id          → remove a friend
- *
- * Vercel requires that all dynamic segments at the same level share one file.
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth } from '../../_lib/auth.js';
-import { getDB } from '../../_lib/db.js';
+import { getDB, getRawSql } from '../../_lib/db.js';
 import { v4 as uuidv4 } from 'uuid';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const me = await requireAuth(req, res);
   if (!me) return;
 
-  // id is provided either via Vercel's query injection or via our Express proxy
   const id = String((req.query as Record<string, unknown>).id ?? '');
   const db = getDB();
+  const sql = getRawSql();
 
   // ── PATCH → accept / reject a friend request ───────────────────────────
   if (req.method === 'PATCH') {
@@ -37,29 +35,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (request.to_id !== me.id) return res.status(403).json({ error: 'Not authorized' });
     if (request.status !== 'pending') return res.status(409).json({ error: 'Request already responded' });
 
+    if (action === 'reject') {
+      // Delete the declined request so the sender can immediately send another request again later
+      await sql`DELETE FROM friend_requests WHERE id = ${id}`;
+      return res.status(200).json({ ok: true, action });
+    }
+
+    // Accept: mark accepted and safely create friendship + conversation
     await db
       .from('friend_requests')
-      .update({ status: action === 'accept' ? 'accepted' : 'rejected' })
+      .update({ status: 'accepted' })
       .eq('id', id);
 
-    if (action === 'accept') {
-      const [aId, bId] = [request.from_id, request.to_id].sort();
-      await db.from('friendships').insert({ id: uuidv4(), user_a: aId, user_b: bId });
+    const [aId, bId] = [request.from_id, request.to_id].sort();
+    await sql`
+      INSERT INTO friendships (id, user_a, user_b)
+      VALUES (${uuidv4()}, ${aId}, ${bId})
+      ON CONFLICT (user_a, user_b) DO NOTHING
+    `;
 
-      const { data: existing } = await db
-        .from('conversations')
-        .select('id')
-        .eq('participant_a', aId)
-        .eq('participant_b', bId)
-        .maybeSingle();
+    const { data: existing } = await db
+      .from('conversations')
+      .select('id')
+      .eq('participant_a', aId)
+      .eq('participant_b', bId)
+      .maybeSingle();
 
-      if (!existing) {
-        await db.from('conversations').insert({
-          id:            uuidv4(),
-          participant_a: aId,
-          participant_b: bId,
-        });
-      }
+    if (!existing) {
+      await sql`
+        INSERT INTO conversations (id, participant_a, participant_b)
+        VALUES (${uuidv4()}, ${aId}, ${bId})
+        ON CONFLICT (participant_a, participant_b) DO NOTHING
+      `;
     }
 
     return res.status(200).json({ ok: true, action });
@@ -70,11 +77,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const [aId, bId] = [me.id, id].sort();
 
     await db.from('friendships').delete().eq('user_a', aId).eq('user_b', bId);
-
-    await db
-      .from('friend_requests')
-      .delete()
-      .or(`and(from_id.eq.${me.id},to_id.eq.${id}),and(from_id.eq.${id},to_id.eq.${me.id})`);
+    await sql`
+      DELETE FROM friend_requests
+      WHERE (from_id = ${me.id} AND to_id = ${id})
+         OR (from_id = ${id} AND to_id = ${me.id})
+    `;
 
     return res.status(200).json({ ok: true });
   }
