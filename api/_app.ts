@@ -61,7 +61,13 @@ import adminUserByIdHandler from './_routes/admin/userById.js';
 import adminResetCodeHandler from './_routes/admin/resetCode.js';
 import adminUserStatusHandler from './_routes/admin/userStatus.js';
 import adminAnnounceHandler from './_routes/admin/announce.js';
+import adminReportsHandler from './_routes/admin/reports.js';
 import getFileHandler from './_routes/files/getFile.js';
+import statusesHandler from './_routes/statuses/index.js';
+import groupPollsHandler from './_routes/groups/polls.js';
+import userViewHandler from './_routes/users/view.js';
+import userSafetyHandler from './_routes/users/safety.js';
+import chatExtrasHandler from './_routes/chat/extras.js';
 
 // ── adapter: Express req/res → VercelRequest/VercelResponse ──────────────────
 type Handler = (req: VercelRequest, res: VercelResponse) => Promise<unknown>;
@@ -175,9 +181,35 @@ app.all('/api/notifications/test',      wrap(pushTestHandler));
 // ── files (Postgres fallback storage for photos & documents) ──────────────────
 app.all('/api/files/:id', wrapParams(getFileHandler, (r) => ({ id: String(r.params.id) })));
 
+// ── statuses (24h stories with songs) ─────────────────────────────────────────
+app.all('/api/statuses',            wrap(statusesHandler));
+app.all('/api/statuses/:id/view',   wrapParams(statusesHandler, (r) => ({ id: String(r.params.id), action: 'view' })));
+app.all('/api/statuses/:id',        wrapParams(statusesHandler, (r) => ({ id: String(r.params.id) })));
+
+// ── user public profile, blocks & reports ─────────────────────────────────────
+app.all('/api/users/blocks',        wrapParams(userSafetyHandler, () => ({ mode: 'blocks' })));
+app.all('/api/users/block',         wrapParams(userSafetyHandler, () => ({ mode: 'block' })));
+app.all('/api/users/report',        wrapParams(userSafetyHandler, () => ({ mode: 'report' })));
+app.all('/api/users/:id/profile',   wrapParams(userViewHandler, (r) => ({ id: String(r.params.id) })));
+
+// ── group polls ───────────────────────────────────────────────────────────────
+app.all('/api/groups/:groupId/polls/:pollId/vote', wrapParams(groupPollsHandler, (r) => ({ groupId: String(r.params.groupId), pollId: String(r.params.pollId) })));
+app.all('/api/groups/:groupId/polls',              wrapParams(groupPollsHandler, (r) => ({ groupId: String(r.params.groupId) })));
+
+// ── chat extras (media gallery, pin, disappear timer, star, global search) ────
+app.all('/api/chats/:id/media',     wrapParams(chatExtrasHandler, (r) => ({ id: String(r.params.id), mode: 'media' })));
+app.all('/api/chats/:id/pin',       wrapParams(chatExtrasHandler, (r) => ({ id: String(r.params.id), mode: 'pin' })));
+app.all('/api/chats/:id/meta',      wrapParams(chatExtrasHandler, (r) => ({ id: String(r.params.id), mode: 'meta' })));
+app.all('/api/chats/:id/disappear', wrapParams(chatExtrasHandler, (r) => ({ id: String(r.params.id), mode: 'disappear' })));
+app.all('/api/messages/starred',    wrapParams(chatExtrasHandler, () => ({ mode: 'starred' })));
+app.all('/api/messages/:id/star',   wrapParams(chatExtrasHandler, (r) => ({ id: String(r.params.id), mode: 'star' })));
+app.all('/api/search',              wrapParams(chatExtrasHandler, () => ({ mode: 'search' })));
+
 // ── admin ─────────────────────────────────────────────────────────────────────
 app.all('/api/admin/login',                wrap(adminLoginHandler));
 app.all('/api/admin/announce',             wrap(adminAnnounceHandler));
+app.all('/api/admin/reports/:id',          wrapParams(adminReportsHandler,    (r) => ({ id: String(r.params.id) })));
+app.all('/api/admin/reports',              wrap(adminReportsHandler));
 app.all('/api/admin/users',                wrap(adminUsersHandler));
 app.all('/api/admin/users/:id/reset-code', wrapParams(adminResetCodeHandler,  (r) => ({ id: String(r.params.id) })));
 app.all('/api/admin/users/:id/status',     wrapParams(adminUserStatusHandler, (r) => ({ id: String(r.params.id) })));

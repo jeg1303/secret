@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { UserCheck, UserX, Clock, MessageCircle, UserMinus, ShieldOff } from 'lucide-react';
+import { UserCheck, UserX, Clock, MessageCircle, UserMinus, UserPlus } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { friendsApi, conversationsApi } from '../../lib/api';
@@ -9,7 +9,7 @@ import Avatar from '../layout/Avatar';
 import type { User, FriendRequest } from '../../types';
 
 export default function FriendsList() {
-  const { user, setActiveConv, setActiveSection, setMobilePanel } = useAppStore();
+  const { user, setActiveConv, setActiveSection, setMobilePanel, openUserProfile } = useAppStore();
   const [friends, setFriends] = useState<User[]>([]);
   const [requests, setRequests] = useState<FriendRequest[]>([]);
   const [tab, setTab] = useState<'friends' | 'pending'>('friends');
@@ -80,7 +80,15 @@ export default function FriendsList() {
   return (
     <div className="flex flex-col h-full">
       <div className="px-4 pt-5 pb-3">
-        <h2 className="text-base font-bold text-surface-900 dark:text-surface-50 mb-4">Friends</h2>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-base font-bold text-surface-900 dark:text-surface-50">Friends</h2>
+          <button
+            onClick={() => setActiveSection('add-friend')}
+            className="px-2.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold flex items-center gap-1"
+          >
+            <UserPlus size={13} /> Add
+          </button>
+        </div>
         <div className="flex p-1 bg-surface-100 dark:bg-surface-800 rounded-xl">
           {(['friends', 'pending'] as const).map((t) => (
             <button
@@ -116,12 +124,19 @@ export default function FriendsList() {
               exit={{ opacity: 0, y: -6 }}
               className="flex items-center gap-3 p-3 rounded-xl hover:bg-surface-100 dark:hover:bg-surface-800 transition-colors group"
             >
-              <Avatar name={f.name} avatar={f.avatar} id={f._id} size="sm" online={f.isOnline} />
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-semibold text-surface-900 dark:text-surface-100 truncate">{f.name}</div>
-                <div className="text-xs text-surface-400">{f.isOnline ? 'Online' : 'Offline'}</div>
-              </div>
-              <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <button
+                type="button"
+                onClick={() => openUserProfile({ userId: f._id })}
+                className="flex items-center gap-3 flex-1 min-w-0 text-left"
+                title="View profile"
+              >
+                <Avatar name={f.name} avatar={f.avatar} id={f._id} size="sm" online={f.isOnline} />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-surface-900 dark:text-surface-100 truncate">{f.name}</div>
+                  <div className="text-xs text-surface-400 truncate">@{f.userId} • {f.isOnline ? 'Online' : 'Offline'}</div>
+                </div>
+              </button>
+              <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                 <button onClick={() => openChat(f._id)}
                   className="p-1.5 rounded-lg bg-brand-500/10 text-brand-600 dark:text-brand-400 hover:bg-brand-500/20 transition-colors" title="Message">
                   <MessageCircle size={15} />
@@ -150,11 +165,18 @@ export default function FriendsList() {
                   {incoming.map((r) => (
                     <motion.div key={r._id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }}
                       className="flex items-center gap-3 p-3 rounded-xl bg-brand-500/5 dark:bg-brand-500/10 mb-1">
-                      <Avatar name={r.from.name} avatar={r.from.avatar} id={r.from._id} size="sm" />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-semibold text-surface-900 dark:text-surface-100">{r.from.name}</div>
-                        <div className="text-xs text-surface-400">wants to be your friend</div>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openUserProfile({ userId: r.from._id, requestId: r._id, onResponded: load })}
+                        className="flex items-center gap-3 flex-1 min-w-0 text-left"
+                        title="View profile before accepting"
+                      >
+                        <Avatar name={r.from.name} avatar={r.from.avatar} id={r.from._id} size="sm" />
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-semibold text-surface-900 dark:text-surface-100 truncate">{r.from.name}</div>
+                          <div className="text-xs text-brand-400 truncate">Tap to view profile</div>
+                        </div>
+                      </button>
                       <div className="flex gap-1">
                         <button onClick={() => respond(r._id, 'accept')}
                           className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors">

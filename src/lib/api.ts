@@ -100,7 +100,7 @@ export const usersApi = {
   searchMany: (q: string) => api.get(`/users/search?q=${encodeURIComponent(q)}&multi=1`),
   updateProfile: (data: { name?: string; username?: string; bio?: string; avatar?: string }) =>
     api.patch('/users/profile', data),
-  updateProfileJson: (data: { name?: string; username?: string; bio?: string }) =>
+  updateProfileJson: (data: { name?: string; username?: string; bio?: string; hideOnline?: boolean; hideReadReceipts?: boolean }) =>
     api.patch('/users/profile', data),
   deleteAccount: (data: { password?: string; confirm?: string }) =>
     api.delete('/users/profile', { data }),

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Search, UserPlus, Check, User, Clock, AtSign } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { usersApi, friendsApi, getErrorMessage } from '../../lib/api';
+import { useAppStore } from '../../store/useAppStore';
 import Avatar from '../layout/Avatar';
 import Spinner from '../layout/Spinner';
 
@@ -17,6 +18,7 @@ interface SearchResultUser {
 }
 
 export default function AddFriend() {
+  const openUserProfile = useAppStore((s) => s.openUserProfile);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResultUser[]>([]);
   const [loading, setLoading] = useState(false);
@@ -106,12 +108,19 @@ export default function AddFriend() {
 
         {results.map((u) => (
           <div key={u._id} className="card p-3 flex items-center gap-3">
-            <Avatar name={u.name} avatar={u.avatar} id={u._id} size="sm" online={u.isOnline} />
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-white truncate">{u.name}</p>
-              <p className="text-xs font-mono text-brand-400 truncate">@{u.userId}</p>
-              {u.bio && <p className="text-[11px] text-white/40 truncate mt-0.5">{u.bio}</p>}
-            </div>
+            <button
+              type="button"
+              onClick={() => openUserProfile({ userId: u._id })}
+              className="flex items-center gap-3 flex-1 min-w-0 text-left"
+              title="View profile"
+            >
+              <Avatar name={u.name} avatar={u.avatar} id={u._id} size="sm" online={u.isOnline} />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-white truncate">{u.name}</p>
+                <p className="text-xs font-mono text-brand-400 truncate">@{u.userId}</p>
+                {u.bio && <p className="text-[11px] text-white/40 truncate mt-0.5">{u.bio}</p>}
+              </div>
+            </button>
 
             {u.isFriend ? (
               <span className="px-2.5 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 text-xs font-semibold flex items-center gap-1 flex-shrink-0">

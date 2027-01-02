@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth } from '../../../_lib/auth.js';
-import { getDB } from '../../../_lib/db.js';
+import { getDB, getRawSql } from '../../../_lib/db.js';
 import { triggerConv, triggerUser } from '../../../_lib/pusherServer.js';
 import { sendPushToUser } from '../../../_lib/push.js';
 import { uploadToCloudinary } from '../../../_lib/upload.js';
@@ -57,6 +57,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (req.method === 'POST') {
+    // Prevent sending DMs if either user blocked the other
+    const peerId = conv.participant_a === me.id ? conv.participant_b : conv.participant_a;
+    if (peerId) {
+      const sql = getRawSql();
+      const blk = await sql`
+        SELECT 1 FROM user_blocks
+        WHERE (blocker_id = ${me.id} AND blocked_id = ${peerId})
+           OR (blocker_id = ${peerId} AND blocked_id = ${me.id})
+        LIMIT 1
+      `;
+      if (blk.length) {
+        return res.status(403).json({ error: 'Messaging is blocked between you and this user' });
+      }
+    }
+
     let content  = '';
     let type: 'text' | 'image' | 'file' = 'text';
     let fileUrl  = '';

@@ -9,6 +9,12 @@ function computeTotalUnread(conversations: Conversation[], groups: Group[]): num
   return convSum + groupSum;
 }
 
+export interface ViewProfileTarget {
+  userId: string;
+  requestId?: string; // present when opened from incoming friend request (shows Accept/Decline!)
+  onResponded?: () => void;
+}
+
 interface AppState {
   // Auth
   user: AuthUser | null;
@@ -16,10 +22,22 @@ interface AppState {
   setAuth: (user: AuthUser, token: string) => void;
   clearAuth: () => void;
 
-  // Theme
+  // Theme & Customization
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   setTheme: (t: 'light' | 'dark') => void;
+  chatAccent: string;
+  chatWallpaper: string;
+  setChatAccent: (id: string) => void;
+  setChatWallpaper: (id: string) => void;
+
+  // App Lock PIN
+  appLockPin: string;
+  setAppLockPin: (pin: string) => void;
+
+  // Muted chats / groups
+  mutedIds: string[];
+  toggleMuteChat: (id: string) => void;
 
   // Notifications & Sounds
   notificationsEnabled: boolean;
@@ -31,6 +49,11 @@ interface AppState {
   // Navigation
   activeSection: ActiveSection;
   setActiveSection: (s: ActiveSection) => void;
+
+  // View other user profile modal
+  viewProfile: ViewProfileTarget | null;
+  openUserProfile: (target: ViewProfileTarget) => void;
+  closeUserProfile: () => void;
 
   // Active chat
   activeConvId: string | null;
@@ -56,7 +79,7 @@ interface AppState {
   mobilePanel: 'sidebar' | 'list' | 'chat';
   setMobilePanel: (p: 'sidebar' | 'list' | 'chat') => void;
 
-  // Global call state — ChatWindow writes, App.tsx reads
+  // Global call state
   pendingCall: CallState | null;
   setPendingCall: (c: CallState | null) => void;
 
@@ -84,6 +107,7 @@ export const useAppStore = create<AppState>()(
           activeConvId: null,
           activeGroupId: null,
           pendingCall: null,
+          viewProfile: null,
           conversations: [],
           groups: [],
           totalUnread: 0,
@@ -94,6 +118,22 @@ export const useAppStore = create<AppState>()(
       toggleTheme: () => set((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' })),
       setTheme: (t) => set({ theme: t }),
 
+      chatAccent: 'niro',
+      chatWallpaper: 'aurora',
+      setChatAccent: (id) => set({ chatAccent: id }),
+      setChatWallpaper: (id) => set({ chatWallpaper: id }),
+
+      appLockPin: '',
+      setAppLockPin: (pin) => set({ appLockPin: pin }),
+
+      mutedIds: [],
+      toggleMuteChat: (id) =>
+        set((s) => ({
+          mutedIds: s.mutedIds.includes(id)
+            ? s.mutedIds.filter((x) => x !== id)
+            : [...s.mutedIds, id],
+        })),
+
       notificationsEnabled: true,
       soundEnabled: true,
       toggleNotifications: () => set((s) => ({ notificationsEnabled: !s.notificationsEnabled })),
@@ -102,6 +142,10 @@ export const useAppStore = create<AppState>()(
 
       activeSection: 'chats',
       setActiveSection: (s) => set({ activeSection: s }),
+
+      viewProfile: null,
+      openUserProfile: (target) => set({ viewProfile: target }),
+      closeUserProfile: () => set({ viewProfile: null }),
 
       activeConvId: null,
       activeGroupId: null,
@@ -131,23 +175,17 @@ export const useAppStore = create<AppState>()(
         }),
 
       conversations: [],
-      setConversations: (c) =>
-        set((s) => ({
-          conversations: c,
-          totalUnread: computeTotalUnread(c, s.groups),
-        })),
+      setConversations: (c) => set((s) => ({ conversations: c, totalUnread: computeTotalUnread(c, s.groups) })),
       updateConversation: (c) =>
         set((s) => {
           const conversations = s.conversations.some((x) => x._id === c._id)
             ? s.conversations.map((x) => (x._id === c._id ? c : x))
             : [c, ...s.conversations];
-          return {
-            conversations,
-            totalUnread: computeTotalUnread(conversations, s.groups),
-          };
+          return { conversations, totalUnread: computeTotalUnread(conversations, s.groups) };
         }),
       addConversationMessage: (convId, msg, incrementUnread = false) =>
         set((s) => {
+          const muted = s.mutedIds.includes(convId);
           const conversations = s.conversations
             .map((c) =>
               c._id === convId
@@ -155,45 +193,31 @@ export const useAppStore = create<AppState>()(
                     ...c,
                     lastMessage: msg,
                     updatedAt: msg.createdAt,
-                    unreadCount: incrementUnread ? (c.unreadCount ?? 0) + 1 : c.unreadCount ?? 0,
+                    unreadCount: incrementUnread && !muted ? (c.unreadCount ?? 0) + 1 : c.unreadCount ?? 0,
                   }
                 : c
             )
             .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-          return {
-            conversations,
-            totalUnread: computeTotalUnread(conversations, s.groups),
-          };
+          return { conversations, totalUnread: computeTotalUnread(conversations, s.groups) };
         }),
       clearConvUnread: (convId) =>
         set((s) => {
-          const conversations = s.conversations.map((c) =>
-            c._id === convId ? { ...c, unreadCount: 0 } : c
-          );
-          return {
-            conversations,
-            totalUnread: computeTotalUnread(conversations, s.groups),
-          };
+          const conversations = s.conversations.map((c) => (c._id === convId ? { ...c, unreadCount: 0 } : c));
+          return { conversations, totalUnread: computeTotalUnread(conversations, s.groups) };
         }),
 
       groups: [],
-      setGroups: (g) =>
-        set((s) => ({
-          groups: g,
-          totalUnread: computeTotalUnread(s.conversations, g),
-        })),
+      setGroups: (g) => set((s) => ({ groups: g, totalUnread: computeTotalUnread(s.conversations, g) })),
       updateGroup: (g) =>
         set((s) => {
           const groups = s.groups.some((x) => x._id === g._id)
             ? s.groups.map((x) => (x._id === g._id ? g : x))
             : [g, ...s.groups];
-          return {
-            groups,
-            totalUnread: computeTotalUnread(s.conversations, groups),
-          };
+          return { groups, totalUnread: computeTotalUnread(s.conversations, groups) };
         }),
       addGroupMessage: (groupId, msg, incrementUnread = false) =>
         set((s) => {
+          const muted = s.mutedIds.includes(groupId);
           const groups = s.groups
             .map((g) =>
               g._id === groupId
@@ -201,25 +225,17 @@ export const useAppStore = create<AppState>()(
                     ...g,
                     lastMessage: msg,
                     updatedAt: msg.createdAt,
-                    unreadCount: incrementUnread ? (g.unreadCount ?? 0) + 1 : g.unreadCount ?? 0,
+                    unreadCount: incrementUnread && !muted ? (g.unreadCount ?? 0) + 1 : g.unreadCount ?? 0,
                   }
                 : g
             )
             .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-          return {
-            groups,
-            totalUnread: computeTotalUnread(s.conversations, groups),
-          };
+          return { groups, totalUnread: computeTotalUnread(s.conversations, groups) };
         }),
       clearGroupUnread: (groupId) =>
         set((s) => {
-          const groups = s.groups.map((g) =>
-            g._id === groupId ? { ...g, unreadCount: 0 } : g
-          );
-          return {
-            groups,
-            totalUnread: computeTotalUnread(s.conversations, groups),
-          };
+          const groups = s.groups.map((g) => (g._id === groupId ? { ...g, unreadCount: 0 } : g));
+          return { groups, totalUnread: computeTotalUnread(s.conversations, groups) };
         }),
 
       mobilePanel: 'sidebar',
@@ -235,6 +251,10 @@ export const useAppStore = create<AppState>()(
       name: 'nnp-store',
       partialize: (s) => ({
         theme: s.theme,
+        chatAccent: s.chatAccent,
+        chatWallpaper: s.chatWallpaper,
+        appLockPin: s.appLockPin,
+        mutedIds: s.mutedIds,
         notificationsEnabled: s.notificationsEnabled,
         soundEnabled: s.soundEnabled,
       }),

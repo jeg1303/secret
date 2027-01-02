@@ -20,6 +20,7 @@ import {
   Megaphone,
   Download,
   ShieldOff,
+  Flag,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { getErrorMessage } from '../../lib/api';
@@ -54,6 +55,19 @@ interface Stats {
   push_devices: number;
 }
 
+interface AdminReport {
+  id: string;
+  reason: string;
+  status: string;
+  created_at: string;
+  reporter_id: string;
+  reporter_name: string;
+  reporter_username: string;
+  reported_id: string;
+  reported_name: string;
+  reported_username: string;
+}
+
 type Filter = 'all' | 'online' | 'blocked' | 'suspended';
 
 interface Props {
@@ -69,6 +83,8 @@ export default function AdminPanel({ onClose }: Props) {
   const [loginLoading, setLoginLoading] = useState(false);
 
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [reports, setReports] = useState<AdminReport[]>([]);
+  const [activeTab, setActiveTab] = useState<'users' | 'reports'>('users');
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
@@ -94,9 +110,13 @@ export default function AdminPanel({ onClose }: Props) {
     if (!tok) return;
     setLoading(true);
     try {
-      const r = await api.get('/admin/users', { headers: authHeaders(tok) });
-      setUsers(r.data.users || []);
-      setStats(r.data.stats || null);
+      const [uRes, rRes] = await Promise.all([
+        api.get('/admin/users', { headers: authHeaders(tok) }),
+        api.get('/admin/reports', { headers: authHeaders(tok) }).catch(() => ({ data: { reports: [] } })),
+      ]);
+      setUsers(uRes.data.users || []);
+      setStats(uRes.data.stats || null);
+      setReports(rRes.data.reports || []);
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (status === 401 || status === 403) {
@@ -260,6 +280,17 @@ export default function AdminPanel({ onClose }: Props) {
     }
   }
 
+  async function updateReport(reportId: string, status: 'resolved' | 'dismissed') {
+    if (!adminToken) return;
+    try {
+      await api.patch(`/admin/reports/${reportId}`, { status }, { headers: authHeaders() });
+      setReports((prev) => prev.map((rep) => (rep.id === reportId ? { ...rep, status } : rep)));
+      toast.success(`Report marked ${status}`);
+    } catch {
+      toast.error('Could not update report');
+    }
+  }
+
   function exportCSV() {
     const headers = ['Name', 'Username', 'Email', 'Online', 'Blocked', 'Suspended', 'PushDevices', 'Joined'];
     const lines = users.map((u) => [
@@ -384,6 +415,87 @@ export default function AdminPanel({ onClose }: Props) {
           </div>
         )}
 
+        {/* Tab Switcher: Users vs Reports */}
+        <div className="flex gap-2">
+          <button
+            onClick={() => setActiveTab('users')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${
+              activeTab === 'users' ? 'bg-brand-600 text-white' : 'bg-white/[0.06] text-white/65 hover:text-white'
+            }`}
+          >
+            <Users size={14} /> Users ({users.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('reports')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${
+              activeTab === 'reports' ? 'bg-amber-600 text-white' : 'bg-white/[0.06] text-white/65 hover:text-white'
+            }`}
+          >
+            <Flag size={14} /> Reports ({reports.filter((r) => r.status === 'open').length} open)
+          </button>
+        </div>
+
+        {activeTab === 'reports' ? (
+          <div className="rounded-2xl bg-[#0c0c10] border border-white/10 overflow-hidden">
+            {reports.length === 0 ? (
+              <div className="py-12 text-center text-sm text-white/40">No user reports yet</div>
+            ) : (
+              <div className="divide-y divide-white/[0.06]">
+                {reports.map((rep) => {
+                  const reportedUser = users.find((u) => u.id === rep.reported_id);
+                  return (
+                    <div key={rep.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-bold text-white">@{rep.reported_username}</span>
+                          <span className="text-[11px] text-white/45">reported by @{rep.reporter_username}</span>
+                          <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${
+                            rep.status === 'open'
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : rep.status === 'resolved'
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : 'bg-white/10 text-white/50'
+                          }`}>
+                            {rep.status}
+                          </span>
+                        </div>
+                        <p className="text-xs text-white/80 mt-1">{rep.reason}</p>
+                        <p className="text-[10px] text-white/35 mt-0.5">{new Date(rep.created_at).toLocaleString()}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                        {reportedUser && !reportedUser.is_blocked && (
+                          <button
+                            onClick={() => { setRestricting({ user: reportedUser, mode: 'block' }); setRestrictReason(rep.reason); }}
+                            className="px-2.5 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 text-xs font-medium"
+                          >
+                            Block
+                          </button>
+                        )}
+                        {rep.status === 'open' && (
+                          <>
+                            <button
+                              onClick={() => updateReport(rep.id, 'resolved')}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-medium"
+                            >
+                              Resolve
+                            </button>
+                            <button
+                              onClick={() => updateReport(rep.id, 'dismissed')}
+                              className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white/70 text-xs font-medium"
+                            >
+                              Dismiss
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+        <>
         {/* Search + Filter chips */}
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
@@ -497,6 +609,8 @@ export default function AdminPanel({ onClose }: Props) {
             </div>
           )}
         </div>
+        </>
+        )}
       </div>
 
       {/* Create Modal */}

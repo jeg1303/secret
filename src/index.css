@@ -109,12 +109,14 @@ html:not(.dark) body::before {
     border-right: 1px solid rgba(99, 102, 241, 0.10);
   }
 
-  /* Chat area — true black */
+  /* Chat area — customizable wallpaper via CSS vars */
   .glass-chat {
-    background: #000000;
+    background: var(--niro-chat-bg, #000000);
+    background-size: var(--niro-chat-bg-size, cover);
   }
   html:not(.dark) .glass-chat {
-    background: rgba(255, 255, 255, 0.50);
+    background: var(--niro-chat-bg, rgba(255, 255, 255, 0.50));
+    background-size: var(--niro-chat-bg-size, cover);
   }
 
   /* Header & input bar — light blur only where scrolling content passes behind */
@@ -203,13 +205,13 @@ html:not(.dark) body::before {
   .btn-primary {
     @apply font-semibold px-5 py-2.5 rounded-xl transition-all duration-150
            disabled:opacity-40 disabled:cursor-not-allowed select-none;
-    background: linear-gradient(135deg, #6366f1, #7c3aed);
+    background: linear-gradient(135deg, var(--niro-accent-from, #6366f1), var(--niro-accent-to, #7c3aed));
     color: #fff;
     border: 1px solid rgba(255, 255, 255, 0.14);
     box-shadow: 0 4px 16px rgba(99, 102, 241, 0.28);
   }
   .btn-primary:hover:not(:disabled) {
-    background: linear-gradient(135deg, #4f46e5, #6d28d9);
+    filter: brightness(0.92);
   }
   .btn-primary:active:not(:disabled) { transform: scale(0.98); }
 
@@ -266,7 +268,7 @@ html:not(.dark) body::before {
   /* ── Message bubbles (no blur per-bubble = buttery 60fps scroll!) ──────── */
   .message-bubble-out {
     @apply rounded-2xl rounded-tr-sm px-3.5 py-2.5 max-w-[82vw] sm:max-w-md text-sm leading-relaxed text-white;
-    background: linear-gradient(135deg, #5b5ef0, #7c3aed);
+    background: linear-gradient(135deg, var(--niro-accent-from, #5b5ef0), var(--niro-accent-to, #7c3aed));
     border: 1px solid rgba(255, 255, 255, 0.12);
   }
 

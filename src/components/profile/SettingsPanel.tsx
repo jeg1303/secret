@@ -2,11 +2,14 @@ import React, { useEffect, useState } from 'react';
 import {
   Sun, Moon, LogOut, Shield, Bell, BellOff, Volume2, VolumeX, Lock, Info,
   CheckCircle2, Smartphone, KeyRound, Trash2, Send, AlertTriangle, X, User,
+  Palette, EyeOff, Ban, Star,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../../store/useAppStore';
-import { authApi, getErrorMessage, usersApi } from '../../lib/api';
+import api, { authApi, getErrorMessage, usersApi } from '../../lib/api';
+import { CHAT_ACCENTS, CHAT_WALLPAPERS } from '../../lib/themes';
 import { disconnectPusher } from '../../lib/pusher';
+import Avatar from '../layout/Avatar';
 import {
   getNotificationPermission,
   isPushSubscribed,
@@ -21,10 +24,22 @@ import Spinner from '../layout/Spinner';
 
 export default function SettingsPanel() {
   const {
+    user,
+    token,
+    setAuth,
     theme,
     toggleTheme,
+    chatAccent,
+    chatWallpaper,
+    setChatAccent,
+    setChatWallpaper,
+    appLockPin,
+    setAppLockPin,
     clearAuth,
     setActiveSection,
+    setActiveConv,
+    setActiveGroup,
+    setMobilePanel,
     notificationsEnabled,
     soundEnabled,
     toggleNotifications,
@@ -35,6 +50,15 @@ export default function SettingsPanel() {
   const [pushOn, setPushOn] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [testingPush, setTestingPush] = useState(false);
+
+  // Privacy / Security / Starred / Blocked states
+  const [showPinModal, setShowPinModal] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [showBlocked, setShowBlocked] = useState(false);
+  const [blockedList, setBlockedList] = useState<{ _id: string; userId: string; name: string; avatar: string }[]>([]);
+  const [showStarred, setShowStarred] = useState(false);
+  const [starredList, setStarredList] = useState<{ _id: string; conversationId: string; convType: 'conversation' | 'group'; content: string; type: string; fileName?: string; senderName: string; createdAt: string }[]>([]);
+  const [privacyBusy, setPrivacyBusy] = useState(false);
 
   // Change password state
   const [showPwModal, setShowPwModal] = useState(false);
@@ -154,6 +178,67 @@ export default function SettingsPanel() {
     toast.success('Signed out');
   }
 
+  async function togglePrivacy(field: 'hideOnline' | 'hideReadReceipts') {
+    if (!user || !token || privacyBusy) return;
+    setPrivacyBusy(true);
+    const nextVal = !Boolean(user[field]);
+    try {
+      const r = await usersApi.updateProfileJson({ [field]: nextVal });
+      setAuth({ ...user, ...r.data, token }, token);
+      toast.success(
+        field === 'hideOnline'
+          ? nextVal ? 'Online status & last seen hidden' : 'Online status visible'
+          : nextVal ? 'Read receipts hidden' : 'Read receipts enabled'
+      );
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Could not update privacy setting'));
+    } finally {
+      setPrivacyBusy(false);
+    }
+  }
+
+  async function openBlockedModal() {
+    setShowBlocked(true);
+    try {
+      const r = await api.get('/users/blocks');
+      setBlockedList(r.data.blocks || []);
+    } catch {
+      toast.error('Failed to load blocked users');
+    }
+  }
+
+  async function unblockUser(targetId: string, username: string) {
+    try {
+      await api.post('/users/block', { targetId, action: 'unblock' });
+      setBlockedList((prev) => prev.filter((b) => b._id !== targetId));
+      toast.success(`Unblocked @${username}`);
+    } catch {
+      toast.error('Could not unblock');
+    }
+  }
+
+  async function openStarredModal() {
+    setShowStarred(true);
+    try {
+      const r = await api.get('/messages/starred');
+      setStarredList(r.data.items || []);
+    } catch {
+      toast.error('Failed to load starred messages');
+    }
+  }
+
+  function savePin(e: React.FormEvent) {
+    e.preventDefault();
+    if (!/^\d{4}$/.test(pinInput)) {
+      toast.error('PIN must be exactly 4 digits');
+      return;
+    }
+    setAppLockPin(pinInput);
+    setPinInput('');
+    setShowPinModal(false);
+    toast.success('4-digit App Lock PIN enabled!');
+  }
+
   return (
     <div className="flex flex-col h-full">
       <div className="px-4 pt-5 pb-3">
@@ -241,8 +326,74 @@ export default function SettingsPanel() {
 
         {/* Security & Account */}
         <section>
-          <p className="text-xs font-semibold text-white/40 uppercase tracking-wide mb-2 px-1">Account & Security</p>
+          <p className="text-xs font-semibold text-white/40 uppercase tracking-wide mb-2 px-1">Privacy & Security</p>
           <div className="card overflow-hidden divide-y divide-white/[0.07]">
+            <button
+              onClick={() => togglePrivacy('hideOnline')}
+              disabled={privacyBusy}
+              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left"
+            >
+              <EyeOff size={18} className="text-brand-400" />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium text-white">Hide Online & Last Seen</div>
+                <div className="text-xs text-white/45">{user?.hideOnline ? 'Hidden from others' : 'Visible to friends'}</div>
+              </div>
+              <div className={`w-10 h-5 rounded-full transition-colors ${user?.hideOnline ? 'bg-brand-500' : 'bg-white/15'} flex items-center flex-shrink-0`}>
+                <div className={`w-4 h-4 bg-white rounded-full shadow transition-transform mx-0.5 ${user?.hideOnline ? 'translate-x-5' : 'translate-x-0'}`} />
+              </div>
+            </button>
+
+            <button
+              onClick={() => togglePrivacy('hideReadReceipts')}
+              disabled={privacyBusy}
+              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left"
+            >
+              <CheckCircle2 size={18} className="text-sky-400" />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium text-white">Hide Read Receipts</div>
+                <div className="text-xs text-white/45">{user?.hideReadReceipts ? 'Others won’t see blue ticks' : 'Blue ticks enabled'}</div>
+              </div>
+              <div className={`w-10 h-5 rounded-full transition-colors ${user?.hideReadReceipts ? 'bg-sky-500' : 'bg-white/15'} flex items-center flex-shrink-0`}>
+                <div className={`w-4 h-4 bg-white rounded-full shadow transition-transform mx-0.5 ${user?.hideReadReceipts ? 'translate-x-5' : 'translate-x-0'}`} />
+              </div>
+            </button>
+
+            <button
+              onClick={() => { setPinInput(''); setShowPinModal(true); }}
+              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left"
+            >
+              <Lock size={18} className={appLockPin ? 'text-emerald-400' : 'text-brand-400'} />
+              <div className="flex-1">
+                <div className="text-sm font-medium text-white">App Lock (4-digit PIN)</div>
+                <div className="text-xs text-white/45">{appLockPin ? 'Enabled — tap to change or disable' : 'Protect NIRO with a PIN'}</div>
+              </div>
+              <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${appLockPin ? 'bg-emerald-500/15 text-emerald-400' : 'bg-white/10 text-white/45'}`}>
+                {appLockPin ? 'On' : 'Off'}
+              </span>
+            </button>
+
+            <button
+              onClick={openBlockedModal}
+              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left"
+            >
+              <Ban size={18} className="text-red-400" />
+              <div className="flex-1">
+                <div className="text-sm font-medium text-white">Blocked Users</div>
+                <div className="text-xs text-white/45">Manage users you blocked</div>
+              </div>
+            </button>
+
+            <button
+              onClick={openStarredModal}
+              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left"
+            >
+              <Star size={18} className="text-amber-400" />
+              <div className="flex-1">
+                <div className="text-sm font-medium text-white">Starred Messages</div>
+                <div className="text-xs text-white/45">View saved important messages</div>
+              </div>
+            </button>
+
             <button
               onClick={() => setShowPwModal(true)}
               className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left"
@@ -262,24 +413,15 @@ export default function SettingsPanel() {
               </div>
               <span className="text-xs bg-emerald-500/15 text-emerald-400 px-2 py-0.5 rounded-full font-medium">On</span>
             </div>
-
-            <div className="flex items-center gap-3 px-4 py-3">
-              <Lock size={18} className="text-brand-400" />
-              <div className="flex-1">
-                <div className="text-sm font-medium text-white">Private Email</div>
-                <div className="text-xs text-white/45">Friends only see your @username</div>
-              </div>
-              <span className="text-xs bg-brand-500/15 text-brand-400 px-2 py-0.5 rounded-full font-medium">Always</span>
-            </div>
           </div>
         </section>
 
-        {/* Appearance */}
+        {/* Appearance & Chat Customization */}
         <section>
-          <p className="text-xs font-semibold text-white/40 uppercase tracking-wide mb-2 px-1">Appearance</p>
-          <div className="card overflow-hidden">
+          <p className="text-xs font-semibold text-white/40 uppercase tracking-wide mb-2 px-1">Chat Theme & Wallpaper</p>
+          <div className="card p-3.5 space-y-3.5">
             <button onClick={toggleTheme}
-              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left">
+              className="w-full flex items-center gap-3 pb-3 border-b border-white/[0.07] text-left">
               {theme === 'dark' ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} className="text-indigo-500" />}
               <div className="flex-1">
                 <div className="text-sm font-medium text-white">
@@ -291,6 +433,50 @@ export default function SettingsPanel() {
                 <div className={`w-4 h-4 bg-white rounded-full shadow transition-transform mx-0.5 ${theme === 'dark' ? 'translate-x-5' : 'translate-x-0'}`} />
               </div>
             </button>
+
+            <div>
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-white/70 mb-2">
+                <Palette size={13} className="text-brand-400" /> Accent Color
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {CHAT_ACCENTS.map((a) => (
+                  <button
+                    key={a.id}
+                    onClick={() => { setChatAccent(a.id); toast.success(`Theme: ${a.label}`); }}
+                    className={`p-2 rounded-xl border text-[11px] font-semibold flex flex-col items-center gap-1.5 transition-all ${
+                      chatAccent === a.id ? 'border-white/70 bg-white/10 text-white' : 'border-white/10 text-white/60 hover:border-white/25'
+                    }`}
+                  >
+                    <span className="w-full h-5 rounded-lg" style={{ background: `linear-gradient(135deg, ${a.from}, ${a.to})` }} />
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="text-xs font-semibold text-white/70 mb-2">Chat Wallpaper</div>
+              <div className="grid grid-cols-3 gap-2">
+                {CHAT_WALLPAPERS.map((wp) => (
+                  <button
+                    key={wp.id}
+                    onClick={() => { setChatWallpaper(wp.id); toast.success(`Wallpaper: ${wp.label}`); }}
+                    className={`p-1.5 rounded-xl border text-[10px] font-semibold flex flex-col items-center gap-1.5 transition-all ${
+                      chatWallpaper === wp.id ? 'border-white/70 bg-white/10 text-white' : 'border-white/10 text-white/60 hover:border-white/25'
+                    }`}
+                  >
+                    <span
+                      className="w-full h-8 rounded-lg border border-white/10"
+                      style={{
+                        background: theme === 'dark' ? wp.cssDark : wp.cssLight,
+                        backgroundSize: wp.id === 'grid' ? '10px 10px' : 'cover',
+                      }}
+                    />
+                    {wp.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
@@ -317,7 +503,7 @@ export default function SettingsPanel() {
                   <img src="/icons/icon-192.png" alt="NIRO" className="w-6 h-6 rounded-md object-cover flex-shrink-0" />
                   <div>
                     <div className="text-sm font-bold text-white">NIRO</div>
-                    <div className="text-xs text-white/45">Version 3.0.0</div>
+                    <div className="text-xs text-white/45">Version 4.0.0</div>
                   </div>
                 </div>
               </div>
@@ -341,6 +527,114 @@ export default function SettingsPanel() {
           </div>
         </section>
       </div>
+
+      {/* App Lock 4-digit PIN Modal */}
+      {showPinModal && (
+        <div className="fixed inset-0 z-[240] bg-black/85 flex items-center justify-center p-4" onClick={() => setShowPinModal(false)}>
+          <div className="card w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-bold text-white flex items-center gap-2"><Lock size={16} className="text-brand-400" /> App Lock PIN</h3>
+              <button onClick={() => setShowPinModal(false)} className="text-white/50 hover:text-white"><X size={18} /></button>
+            </div>
+            <form onSubmit={savePin} className="space-y-3">
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                className="input text-center text-2xl tracking-[0.5em] font-mono"
+                placeholder="••••"
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                required
+              />
+              <div className="flex gap-2">
+                {appLockPin && (
+                  <button
+                    type="button"
+                    onClick={() => { setAppLockPin(''); setShowPinModal(false); toast.success('App Lock disabled'); }}
+                    className="flex-1 py-2.5 rounded-xl bg-red-500/15 text-red-400 text-xs font-semibold"
+                  >
+                    Turn Off
+                  </button>
+                )}
+                <button type="submit" className="flex-1 btn-primary text-xs">
+                  {appLockPin ? 'Change PIN' : 'Enable PIN'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Blocked Users Modal */}
+      {showBlocked && (
+        <div className="fixed inset-0 z-[240] bg-black/85 flex items-center justify-center p-4" onClick={() => setShowBlocked(false)}>
+          <div className="card w-full max-w-sm max-h-[80vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-glass">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2"><Ban size={15} className="text-red-400" /> Blocked Users</h3>
+              <button onClick={() => setShowBlocked(false)} className="text-white/50 hover:text-white"><X size={16} /></button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-3 space-y-2">
+              {blockedList.length === 0 ? (
+                <p className="text-center text-xs text-white/40 py-8">No blocked users</p>
+              ) : blockedList.map((b) => (
+                <div key={b._id} className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.04]">
+                  <Avatar name={b.name} avatar={b.avatar} id={b._id} size="xs" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-semibold text-white truncate">{b.name}</p>
+                    <p className="text-[10px] font-mono text-white/45">@{b.userId}</p>
+                  </div>
+                  <button
+                    onClick={() => unblockUser(b._id, b.userId)}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 text-[11px] font-semibold"
+                  >
+                    Unblock
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Starred Messages Modal */}
+      {showStarred && (
+        <div className="fixed inset-0 z-[240] bg-black/85 flex items-center justify-center p-4" onClick={() => setShowStarred(false)}>
+          <div className="card w-full max-w-sm max-h-[80vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-glass">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2"><Star size={15} className="text-amber-400" /> Starred Messages</h3>
+              <button onClick={() => setShowStarred(false)} className="text-white/50 hover:text-white"><X size={16} /></button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-3 space-y-2">
+              {starredList.length === 0 ? (
+                <p className="text-center text-xs text-white/40 py-8">No starred messages yet</p>
+              ) : starredList.map((m) => (
+                <button
+                  key={m._id}
+                  onClick={() => {
+                    if (m.convType === 'group') {
+                      setActiveSection('groups');
+                      setActiveGroup(m.conversationId);
+                    } else {
+                      setActiveSection('chats');
+                      setActiveConv(m.conversationId);
+                    }
+                    setMobilePanel('chat');
+                    setShowStarred(false);
+                  }}
+                  className="w-full text-left p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.09]"
+                >
+                  <div className="flex justify-between text-[10px] text-white/45 mb-0.5">
+                    <span className="font-semibold text-brand-400">{m.senderName}</span>
+                    <span>{new Date(m.createdAt).toLocaleDateString()}</span>
+                  </div>
+                  <p className="text-xs text-white/85 truncate">{m.content || (m.type === 'image' ? '📷 Photo' : `📎 ${m.fileName || 'File'}`)}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Change Password Modal */}
       {showPwModal && (

@@ -21,6 +21,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(403).json({ error: 'Access denied' });
   }
 
+  const { data: viewer } = await db
+    .from('users')
+    .select('hide_read_receipts')
+    .eq('id', me.id)
+    .maybeSingle();
+
+  if ((viewer as any)?.hide_read_receipts) {
+    return res.status(200).json({ ok: true, hidden: true });
+  }
+
   await db
     .from('messages')
     .update({ status: 'seen' })

@@ -1,21 +1,27 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, Paperclip, Send, Reply, Edit2, Trash2, X, Users, Settings2, LogOut, UserPlus, ChevronDown
+  ArrowLeft, Paperclip, Send, Reply, Edit2, Trash2, X, Users, LogOut, UserPlus,
+  ChevronDown, Image as ImageIcon, FileText, Download, BarChart3, Info, Pin, Star, Mic,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../../store/useAppStore';
-import { groupsApi, friendsApi, getErrorMessage } from '../../lib/api';
-import { prepareFileForUpload } from '../../lib/fileUpload';
+import api, { groupsApi, friendsApi, getErrorMessage } from '../../lib/api';
+import { prepareFileForUpload, type PreparedUpload } from '../../lib/fileUpload';
 import { getPusher } from '../../lib/pusher';
 import Avatar from '../layout/Avatar';
 import Modal from '../layout/Modal';
-import { formatMessageTime } from '../../lib/utils';
+import VoiceNoteRecorder from '../chat/VoiceNoteRecorder';
+import SharedMediaDrawer from '../chat/SharedMediaDrawer';
+import GroupPollsPanel from './GroupPollsPanel';
+import { fileSize, formatMessageTime } from '../../lib/utils';
 import type { Message, Group, User } from '../../types';
 import Spinner from '../layout/Spinner';
 
+const isAudioFile = (name?: string) => /voice-note|\.(webm|mp3|m4a|ogg|wav)$/i.test(name || '');
+
 export default function GroupChatWindow() {
-  const { user, activeGroupId, groups, updateGroup, setActiveGroup, setMobilePanel } = useAppStore();
+  const { user, activeGroupId, groups, setActiveGroup, setMobilePanel, openUserProfile } = useAppStore();
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -23,6 +29,12 @@ export default function GroupChatWindow() {
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [editingMsg, setEditingMsg] = useState<Message | null>(null);
   const [showMembers, setShowMembers] = useState(false);
+  const [showPolls, setShowPolls] = useState(false);
+  const [showMedia, setShowMedia] = useState(false);
+  const [pinnedMessage, setPinnedMessage] = useState<{ _id: string; content: string; type: string; fileName?: string } | null>(null);
+  const [attachment, setAttachment] = useState<PreparedUpload | null>(null);
+  const [lightboxUrl, setLightboxUrl] = useState<{ url: string; name?: string } | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [showScrollBtn, setShowScrollBtn] = useState(false);
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
   const [page, setPage] = useState(1);
@@ -31,8 +43,8 @@ export default function GroupChatWindow() {
   const listRef        = useRef<HTMLDivElement>(null);
   const inputRef       = useRef<HTMLTextAreaElement>(null);
   const fileRef        = useRef<HTMLInputElement>(null);
+  const imageRef       = useRef<HTMLInputElement>(null);
   const shouldScrollRef = useRef(true);
-  const loadingMoreRef  = useRef(false);
 
   const group = groups.find((g) => g._id === activeGroupId);
 
@@ -50,6 +62,10 @@ export default function GroupChatWindow() {
       })
       .catch(console.error)
       .finally(() => setLoading(false));
+
+    api.get(`/chats/${activeGroupId}/meta?type=group`)
+      .then((r) => setPinnedMessage(r.data.pinnedMessage || null))
+      .catch(() => {});
   }, [activeGroupId]);
 
   // Only scroll to bottom when flagged
@@ -83,6 +99,14 @@ export default function GroupChatWindow() {
       setTypingUsers((prev) => (prev.includes(name) ? prev : [...prev, name]));
       setTimeout(() => setTypingUsers((prev) => prev.filter((n) => n !== name)), 3000);
     });
+    channel.bind('pinned-updated', () => {
+      api.get(`/chats/${activeGroupId}/meta?type=group`)
+        .then((r) => setPinnedMessage(r.data.pinnedMessage || null))
+        .catch(() => {});
+    });
+    channel.bind('poll-updated', () => {
+      toast('Group poll updated', { icon: '📊', duration: 2500 });
+    });
 
     return () => {
       channel.unbind_all();
@@ -91,47 +115,92 @@ export default function GroupChatWindow() {
   }, [activeGroupId, user]);
 
   async function handleSend() {
+    if (!activeGroupId) return;
     const content = text.trim();
-    if (!content || !activeGroupId) return;
+    if (!content && !attachment) return;
     setSending(true);
     try {
-      const r = await groupsApi.sendMessage(activeGroupId, { content, replyTo: replyTo?._id });
+      const payload = attachment
+        ? {
+            file: attachment.file,
+            fileName: attachment.fileName,
+            fileType: attachment.fileType,
+            content,
+            replyTo: replyTo?._id,
+          }
+        : { content, replyTo: replyTo?._id };
+      const r = await groupsApi.sendMessage(activeGroupId, payload);
       shouldScrollRef.current = true;
       setMessages((prev) => {
         if (prev.some((m) => m._id === r.data._id)) return prev;
         return [...prev, r.data];
       });
       setText('');
+      setAttachment(null);
       setReplyTo(null);
-    } catch {
-      toast.error('Failed to send');
+      if (inputRef.current) inputRef.current.style.height = 'auto';
+    } catch (err) {
+      toast.error(getErrorMessage(err, attachment ? 'Upload failed' : 'Failed to send'));
     } finally {
       setSending(false);
     }
   }
 
-  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file || !activeGroupId) return;
-    setSending(true);
+  async function pickFile(file?: File | null) {
+    if (!file) return;
     try {
       const prepared = await prepareFileForUpload(file);
+      setAttachment(prepared);
+      inputRef.current?.focus();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Could not load file'));
+    }
+  }
+
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    await pickFile(e.target.files?.[0]);
+    e.target.value = '';
+  }
+
+  async function sendVoiceNote(upload: PreparedUpload) {
+    if (!activeGroupId) return;
+    setSending(true);
+    try {
       const r = await groupsApi.sendMessage(activeGroupId, {
-        file: prepared.file,
-        fileName: prepared.fileName,
-        fileType: prepared.fileType,
+        file: upload.file,
+        fileName: upload.fileName,
+        fileType: upload.fileType,
+        content: '',
+        replyTo: replyTo?._id,
       });
       shouldScrollRef.current = true;
-      setMessages((prev) => {
-        if (prev.some((m) => m._id === r.data._id)) return prev;
-        return [...prev, r.data];
-      });
-      toast.success(prepared.isImage ? 'Photo sent!' : 'File sent!');
+      setMessages((prev) => (prev.some((m) => m._id === r.data._id) ? prev : [...prev, r.data]));
+      setReplyTo(null);
+      toast.success('Voice note sent!');
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Upload failed'));
+      toast.error(getErrorMessage(err, 'Voice note failed'));
     } finally {
       setSending(false);
-      e.target.value = '';
+    }
+  }
+
+  async function handlePin(msg: Message | null) {
+    if (!activeGroupId) return;
+    try {
+      await api.post(`/chats/${activeGroupId}/pin`, { messageId: msg ? msg._id : null, convType: 'group' });
+      setPinnedMessage(msg ? { _id: msg._id, content: msg.content, type: msg.type, fileName: msg.fileName } : null);
+      toast.success(msg ? 'Message pinned!' : 'Unpinned');
+    } catch {
+      toast.error('Could not update pin');
+    }
+  }
+
+  async function handleStar(msgId: string) {
+    try {
+      const r = await api.post(`/messages/${msgId}/star`);
+      toast.success(r.data.starred ? 'Message starred!' : 'Removed from starred');
+    } catch {
+      toast.error('Could not star');
     }
   }
 
@@ -206,9 +275,31 @@ export default function GroupChatWindow() {
   const isAdmin = group.members.some((m) => m.user._id === user?._id && m.role === 'admin');
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 glass-chat relative">
+    <div
+      className="flex-1 flex flex-col min-h-0 glass-chat relative"
+      onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        const file = e.dataTransfer?.files?.[0];
+        if (file) pickFile(file);
+      }}
+    >
+      {dragging && (
+        <div className="absolute inset-0 z-40 bg-brand-600/20 border-2 border-dashed border-brand-400 backdrop-blur-sm flex items-center justify-center pointer-events-none">
+          <div className="card px-6 py-4 text-center">
+            <ImageIcon size={28} className="text-brand-400 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-white">Drop photo or file to send</p>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3 glass-bar border-b border-glass flex-shrink-0">
+      <div
+        className="flex items-center gap-3 px-3 sm:px-4 py-2.5 glass-bar border-b border-glass flex-shrink-0"
+        style={{ paddingTop: 'max(0.65rem, env(safe-area-inset-top))' }}
+      >
         <button className="md:hidden p-2 rounded-xl hover:bg-white/10 text-white/50 hover:text-white/90 transition-colors"
           onClick={() => { setActiveGroup(null); setMobilePanel('list'); }}>
           <ArrowLeft size={18} />
@@ -218,19 +309,45 @@ export default function GroupChatWindow() {
           {group.avatar ? <img src={group.avatar} className="w-9 h-9 rounded-xl object-cover" alt={group.name} /> : <span className="text-brand-400 font-bold text-base">#</span>}
         </div>
         <div className="flex-1 min-w-0">
-          <div className="text-sm font-semibold text-white/90">{group.name}</div>
-          <div className="text-xs text-surface-400">
+          <div className="text-sm font-semibold text-white/90 truncate">{group.name}</div>
+          <div className="text-xs text-surface-400 truncate">
             {typingUsers.length > 0 ? `${typingUsers[0]} is typing…` : `${group.members.length} members`}
           </div>
         </div>
-        <button onClick={() => setShowMembers(true)}
-          className="p-2 rounded-lg hover:bg-surface-100 dark:hover:bg-surface-800 text-surface-500 transition-colors">
-          <Users size={17} />
-        </button>
+        <div className="flex items-center gap-0.5">
+          <button onClick={() => setShowPolls(true)} title="Group polls"
+            className="p-2 rounded-xl hover:bg-white/10 text-white/65 hover:text-brand-300 transition-colors">
+            <BarChart3 size={17} />
+          </button>
+          <button onClick={() => setShowMedia(true)} title="Shared media"
+            className="p-2 rounded-xl hover:bg-white/10 text-white/65 hover:text-white transition-colors">
+            <Info size={17} />
+          </button>
+          <button onClick={() => setShowMembers(true)} title="Members"
+            className="p-2 rounded-xl hover:bg-white/10 text-white/65 hover:text-white transition-colors">
+            <Users size={17} />
+          </button>
+        </div>
       </div>
 
+      {/* Pinned bar */}
+      {pinnedMessage && (
+        <div className="px-4 py-2 bg-brand-500/10 border-b border-brand-500/20 flex items-center gap-2.5 flex-shrink-0">
+          <Pin size={13} className="text-brand-400 flex-shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-[10px] font-bold text-brand-400 uppercase tracking-wide">Pinned Message</p>
+            <p className="text-xs text-white/80 truncate">
+              {pinnedMessage.content || (pinnedMessage.type === 'image' ? '📷 Photo' : `📎 ${pinnedMessage.fileName || 'File'}`)}
+            </p>
+          </div>
+          <button onClick={() => handlePin(null)} className="text-white/40 hover:text-white p-1" title="Unpin">
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       {/* Messages */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-2" onScroll={handleScroll}>
+      <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-2" onScroll={handleScroll}>
         {hasMore && (
           <div className="flex justify-center py-2">
             <button onClick={() => handleScroll({ currentTarget: { scrollTop: 0 } } as React.UIEvent<HTMLDivElement>)}
@@ -262,20 +379,63 @@ export default function GroupChatWindow() {
                 className={`flex ${isOwn ? 'justify-end' : 'justify-start'} gap-2 group`}
               >
                 {!isOwn && (
-                  <Avatar name={senderName} id={msg.sender} size="xs" className="mt-1" />
+                  <button
+                    type="button"
+                    onClick={() => openUserProfile({ userId: msg.sender })}
+                    className="mt-1 flex-shrink-0"
+                    title={`View ${senderName}'s profile`}
+                  >
+                    <Avatar name={senderName} avatar={senderMember?.user.avatar} id={msg.sender} size="xs" />
+                  </button>
                 )}
-                <div className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'} max-w-[70%]`}>
+                <div className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'} max-w-[78%] sm:max-w-[70%]`}>
                   {!isOwn && (
-                    <span className="text-xs font-semibold text-brand-600 dark:text-brand-400 mb-0.5 px-1">{senderName}</span>
+                    <button
+                      type="button"
+                      onClick={() => openUserProfile({ userId: msg.sender })}
+                      className="text-xs font-semibold text-brand-600 dark:text-brand-400 mb-0.5 px-1 hover:underline"
+                    >
+                      {senderName}
+                    </button>
                   )}
-                  <div className={isOwn ? 'message-bubble-out' : 'message-bubble-in'}>
+                  <div className={`${isOwn ? 'message-bubble-out' : 'message-bubble-in'} ${msg.type === 'image' && !msg.deleted ? 'p-1.5' : ''}`}>
                     {msg.deleted ? (
                       <span className="italic opacity-60 text-xs">Message deleted</span>
                     ) : msg.type === 'image' ? (
-                      <img src={msg.fileUrl} alt="img" className="rounded-xl max-w-[240px] max-h-[300px] object-cover" />
+                      <div className="space-y-1.5">
+                        <img
+                          src={msg.fileUrl}
+                          alt={msg.fileName || 'photo'}
+                          onClick={() => setLightboxUrl({ url: msg.fileUrl || '', name: msg.fileName })}
+                          className="rounded-xl max-w-[260px] max-h-[320px] w-full object-cover cursor-zoom-in"
+                          loading="lazy"
+                        />
+                        {msg.content && (
+                          <p className="text-sm px-2 pb-1 whitespace-pre-wrap break-words">{msg.content}</p>
+                        )}
+                      </div>
+                    ) : msg.type === 'file' && isAudioFile(msg.fileName) ? (
+                      <div className="min-w-[210px] space-y-1">
+                        <div className="flex items-center gap-1.5 text-[10px] font-semibold opacity-80">
+                          <Mic size={11} /> Voice Note
+                        </div>
+                        <audio controls src={msg.fileUrl} className="w-full h-8" preload="metadata" />
+                      </div>
                     ) : msg.type === 'file' ? (
-                      <a href={msg.fileUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 underline text-sm">
-                        <Paperclip size={14} />{msg.fileName}
+                      <a
+                        href={msg.fileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-3 min-w-[200px] p-2 rounded-xl bg-black/25 hover:bg-black/40 transition-colors"
+                      >
+                        <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center flex-shrink-0">
+                          <FileText size={18} className="text-white" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-white truncate">{msg.fileName || 'Attachment'}</p>
+                          <p className="text-[10px] text-white/60">Tap to open / download</p>
+                        </div>
+                        <Download size={15} className="text-white/75 flex-shrink-0" />
                       </a>
                     ) : (
                       <span className="whitespace-pre-wrap break-words">{msg.content}</span>
@@ -288,8 +448,19 @@ export default function GroupChatWindow() {
                   {!msg.deleted && (
                     <div className={`flex items-center gap-1 mt-1 opacity-0 group-hover:opacity-100 transition-opacity ${isOwn ? 'flex-row-reverse' : ''}`}>
                       <button onClick={() => { setReplyTo(msg); inputRef.current?.focus(); }}
-                        className="p-1 rounded-lg bg-surface-100 dark:bg-surface-700 text-surface-500 hover:text-surface-700 dark:hover:text-surface-300">
+                        title="Reply"
+                        className="p-1 rounded-lg bg-white/[0.06] text-white/55 hover:text-white">
                         <Reply size={12} />
+                      </button>
+                      <button onClick={() => handleStar(msg._id)}
+                        title="Star"
+                        className="p-1 rounded-lg bg-white/[0.06] text-white/55 hover:text-amber-300">
+                        <Star size={12} />
+                      </button>
+                      <button onClick={() => handlePin(msg)}
+                        title="Pin"
+                        className="p-1 rounded-lg bg-white/[0.06] text-white/55 hover:text-brand-300">
+                        <Pin size={12} />
                       </button>
                       {isOwn && (
                         <>
@@ -353,36 +524,96 @@ export default function GroupChatWindow() {
         )}
       </AnimatePresence>
 
+      {/* Attachment preview bar */}
+      {attachment && (
+        <div className="px-3 sm:px-4 py-2.5 glass-bar border-t border-glass flex items-center gap-3 flex-shrink-0">
+          {attachment.isImage ? (
+            <img src={attachment.file} alt="preview" className="w-12 h-12 rounded-xl object-cover border border-white/15" />
+          ) : (
+            <div className="w-11 h-11 rounded-xl bg-brand-500/20 border border-brand-400/30 flex items-center justify-center flex-shrink-0">
+              <FileText size={20} className="text-brand-300" />
+            </div>
+          )}
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-semibold text-white truncate">{attachment.fileName}</p>
+            <p className="text-[11px] text-white/45">{fileSize(attachment.sizeBytes)} • Ready to send</p>
+          </div>
+          <button
+            onClick={() => setAttachment(null)}
+            className="p-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white/75"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
       {/* Input */}
       <div
-        className="px-2.5 sm:px-4 pt-2.5 glass-bar border-t border-glass flex items-end gap-1.5 sm:gap-2 flex-shrink-0"
+        className="px-2 sm:px-4 pt-2.5 glass-bar border-t border-glass flex items-end gap-1 sm:gap-2 flex-shrink-0"
         style={{ paddingBottom: 'max(0.65rem, env(safe-area-inset-bottom))' }}
       >
-        <input ref={fileRef} type="file" className="hidden" onChange={handleFileUpload} />
-        <button onClick={() => fileRef.current?.click()}
-          className="p-2 sm:p-2.5 rounded-xl text-white/50 hover:text-white/90 hover:bg-white/5 transition-colors flex-shrink-0">
+        <input ref={fileRef} type="file" className="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,.csv,application/*,text/*" onChange={handleFileUpload} />
+        <input ref={imageRef} type="file" className="hidden" accept="image/*" onChange={handleFileUpload} />
+        <button onClick={() => fileRef.current?.click()} title="Upload file"
+          className="p-2 rounded-xl text-white/55 hover:text-white hover:bg-white/10 transition-colors flex-shrink-0">
           <Paperclip size={18} />
+        </button>
+        <button onClick={() => imageRef.current?.click()} title="Upload photo"
+          className="p-2 rounded-xl text-white/55 hover:text-brand-300 hover:bg-white/10 transition-colors flex-shrink-0">
+          <ImageIcon size={18} />
         </button>
         <textarea
           ref={inputRef}
           className="flex-1 resize-none input max-h-32 py-2.5"
-          placeholder="Message group…"
+          placeholder={attachment ? 'Add a caption…' : 'Message group…'}
           rows={1}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
-          style={{ minHeight: '44px' }}
+          onPaste={(e) => {
+            const file = e.clipboardData?.files?.[0];
+            if (file) { e.preventDefault(); pickFile(file); }
+          }}
+          style={{ minHeight: '42px' }}
           onInput={(e) => {
             const t = e.currentTarget;
             t.style.height = 'auto';
             t.style.height = Math.min(t.scrollHeight, 128) + 'px';
           }}
         />
-        <button onClick={editingMsg ? handleEdit : handleSend} disabled={sending || !text.trim()}
-          className="p-2.5 bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white rounded-xl transition-all flex-shrink-0 shadow-glow-sm">
+        {!text.trim() && !attachment && !editingMsg ? (
+          <VoiceNoteRecorder onSend={sendVoiceNote} disabled={sending} />
+        ) : null}
+        <button onClick={editingMsg ? handleEdit : handleSend} disabled={sending || (!text.trim() && !attachment)}
+          className="p-2.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-40 text-white rounded-xl transition-all flex-shrink-0 min-h-[42px] min-w-[42px] flex items-center justify-center">
           {sending ? <Spinner size={18} className="text-white" /> : <Send size={18} />}
         </button>
       </div>
+
+      {/* Image lightbox */}
+      {lightboxUrl && (
+        <div className="fixed inset-0 z-[300] bg-black/95 flex items-center justify-center p-4" onClick={() => setLightboxUrl(null)}>
+          <div className="absolute top-4 right-4 flex items-center gap-2">
+            <a href={lightboxUrl.url} download={lightboxUrl.name || 'image'} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="p-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white">
+              <Download size={18} />
+            </a>
+            <button onClick={() => setLightboxUrl(null)} className="p-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white">
+              <X size={18} />
+            </button>
+          </div>
+          <img src={lightboxUrl.url} alt={lightboxUrl.name || 'preview'} className="max-w-full max-h-[85vh] rounded-2xl object-contain" onClick={(e) => e.stopPropagation()} />
+        </div>
+      )}
+
+      {/* Group Polls modal */}
+      {showPolls && activeGroupId && (
+        <GroupPollsPanel groupId={activeGroupId} onClose={() => setShowPolls(false)} />
+      )}
+
+      {/* Shared Media drawer */}
+      {showMedia && activeGroupId && (
+        <SharedMediaDrawer chatId={activeGroupId} convType="group" onClose={() => setShowMedia(false)} />
+      )}
 
       {/* Members modal */}
       <GroupMembersModal
@@ -403,7 +634,7 @@ export default function GroupChatWindow() {
 function GroupMembersModal({ group, open, onClose, isAdmin, onLeave, onRefresh }: {
   group: Group; open: boolean; onClose: () => void; isAdmin: boolean; onLeave: () => void; onRefresh: () => void;
 }) {
-  const { user } = useAppStore();
+  const { user, openUserProfile } = useAppStore();
   const [friends, setFriends] = useState<User[]>([]);
 
   useEffect(() => {
@@ -435,11 +666,17 @@ function GroupMembersModal({ group, open, onClose, isAdmin, onLeave, onRefresh }
       <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
         {group.members.map((m) => (
           <div key={m.user._id} className="flex items-center gap-3">
-            <Avatar name={m.user.name} avatar={m.user.avatar} id={m.user._id} size="sm" />
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium text-surface-800 dark:text-surface-200">{m.user.name}</div>
-              <div className="text-xs text-surface-400 capitalize">{m.role}</div>
-            </div>
+            <button
+              type="button"
+              onClick={() => { onClose(); openUserProfile({ userId: m.user._id }); }}
+              className="flex items-center gap-3 flex-1 min-w-0 text-left hover:opacity-90"
+            >
+              <Avatar name={m.user.name} avatar={m.user.avatar} id={m.user._id} size="sm" />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium text-surface-800 dark:text-surface-200 truncate">{m.user.name}</div>
+                <div className="text-xs text-surface-400 capitalize">{m.role} • @{m.user.userId}</div>
+              </div>
+            </button>
             {isAdmin && m.user._id !== user?._id && (
               <button onClick={() => removeMember(m.user._id)}
                 className="p-1.5 text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors">

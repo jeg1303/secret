@@ -45,10 +45,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'PATCH') return res.status(405).json({ error: 'Method not allowed' });
 
   const db = getDB();
-  const updates: Record<string, string> = {};
+  const updates: Record<string, string | boolean> = {};
 
   if (req.body?.name) updates.name = String(req.body.name).slice(0, 80).trim();
   if (req.body?.bio !== undefined) updates.bio = String(req.body.bio).slice(0, 160).trim();
+  if (typeof req.body?.hideOnline === 'boolean') updates.hide_online = req.body.hideOnline;
+  if (typeof req.body?.hideReadReceipts === 'boolean') updates.hide_read_receipts = req.body.hideReadReceipts;
 
   if (req.body?.username !== undefined && String(req.body.username).trim()) {
     await ensureUsernameIndex().catch(() => {});
@@ -75,17 +77,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     .from('users')
     .update(updates)
     .eq('id', me.id)
-    .select('id, user_id, name, email, bio, avatar')
+    .select('id, user_id, name, email, bio, avatar, hide_online, hide_read_receipts')
     .single();
 
   if (error || !user) return res.status(500).json({ error: 'Update failed' });
 
   return res.status(200).json({
-    _id:    user.id,
-    userId: user.user_id,
-    name:   user.name,
-    email:  user.email,
-    bio:    user.bio,
-    avatar: user.avatar,
+    _id:              user.id,
+    userId:           user.user_id,
+    name:             user.name,
+    email:            user.email,
+    bio:              user.bio,
+    avatar:           user.avatar,
+    hideOnline:       Boolean((user as any).hide_online),
+    hideReadReceipts: Boolean((user as any).hide_read_receipts),
   });
 }

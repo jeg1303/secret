@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  MessageCircle, Phone, Users, UserPlus, Hash, User, Settings, LogOut, Sun, Moon
+  MessageCircle, CircleDashed, Phone, Users, UserPlus, Hash, User, Settings, LogOut, Sun, Moon
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { authApi } from '../../lib/api';
@@ -11,6 +11,7 @@ import type { ActiveSection } from '../../types';
 
 const NAV: { id: ActiveSection; icon: React.ReactNode; label: string }[] = [
   { id: 'chats',      icon: <MessageCircle size={19} />, label: 'Chats' },
+  { id: 'status',     icon: <CircleDashed size={19} />,  label: 'Status' },
   { id: 'calls',      icon: <Phone size={19} />,         label: 'Calls' },
   { id: 'friends',    icon: <Users size={19} />,         label: 'Friends' },
   { id: 'add-friend', icon: <UserPlus size={19} />,      label: 'Add' },
@@ -19,7 +20,7 @@ const NAV: { id: ActiveSection; icon: React.ReactNode; label: string }[] = [
   { id: 'settings',   icon: <Settings size={19} />,      label: 'Settings' },
 ];
 
-const MOBILE_NAV: ActiveSection[] = ['chats', 'calls', 'friends', 'add-friend', 'groups', 'settings'];
+const MOBILE_NAV: ActiveSection[] = ['chats', 'status', 'calls', 'friends', 'groups', 'settings'];
 
 interface SidebarProps {
   compact?: boolean;

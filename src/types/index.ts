@@ -13,6 +13,8 @@ export interface User {
 export interface AuthUser extends User {
   email: string;
   token: string;
+  hideOnline?: boolean;
+  hideReadReceipts?: boolean;
 }
 
 export interface FriendRequest {
@@ -79,7 +81,58 @@ export interface GroupMember {
   joinedAt: string;
 }
 
-export type ActiveSection = 'chats' | 'calls' | 'friends' | 'add-friend' | 'groups' | 'profile' | 'settings';
+export type ActiveSection = 'chats' | 'status' | 'calls' | 'friends' | 'add-friend' | 'groups' | 'profile' | 'settings';
+
+export interface StatusItem {
+  _id: string;
+  type: 'text' | 'image';
+  text: string;
+  mediaUrl: string;
+  bgStyle: string;
+  songId: string;
+  songTitle: string;
+  songUrl: string;
+  viewsCount: number;
+  viewedByMe: boolean;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface StatusGroup {
+  user: { _id: string; name: string; userId: string; avatar: string };
+  isMine: boolean;
+  hasUnseen: boolean;
+  items: StatusItem[];
+}
+
+export interface GroupPoll {
+  _id: string;
+  groupId: string;
+  createdBy: string;
+  creatorName: string;
+  question: string;
+  options: { label: string; count: number }[];
+  totalVotes: number;
+  myVote: number | null;
+  createdAt: string;
+}
+
+export interface PublicProfile {
+  _id: string;
+  userId: string;
+  name: string;
+  bio: string;
+  avatar: string;
+  isOnline?: boolean;
+  lastSeen?: string | null;
+  createdAt: string;
+  isFriend: boolean;
+  isBlockedByMe: boolean;
+  convId?: string | null;
+  disappearHours?: number;
+  sharedMediaCount: number;
+  mutualGroups: { _id: string; name: string }[];
+}
 
 export interface CallLog {
   _id: string;

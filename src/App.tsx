@@ -8,8 +8,11 @@ import Sidebar from './components/layout/Sidebar';
 import MiddlePanel from './components/layout/MiddlePanel';
 import Avatar from './components/layout/Avatar';
 import Spinner from './components/layout/Spinner';
+import AppLockScreen from './components/layout/AppLockScreen';
+import UserProfileModal from './components/profile/UserProfileModal';
 import { authApi, callsApi } from './lib/api';
 import { getPusher } from './lib/pusher';
+import { applyChatTheme } from './lib/themes';
 import {
   closeCallNotification,
   isPushSubscribed,
@@ -121,12 +124,23 @@ function MainContent() {
 }
 
 function InnerApp() {
-  const { user, token, setAuth, theme, pendingCall, setPendingCall, totalUnread } = useAppStore();
+  const { user, token, setAuth, theme, chatAccent, chatWallpaper, appLockPin, pendingCall, setPendingCall, totalUnread } = useAppStore();
   const [incomingCall, setIncomingCall] = useState<CallState | null>(null);
   const [activeCall, setActiveCall] = useState<CallState | null>(null);
+  const [appUnlocked, setAppUnlocked] = useState(() => !useAppStore.getState().appLockPin);
   const [showAdmin, setShowAdmin] = useState(
     () => window.location.pathname === '/admin' || window.location.hash === '#admin'
   );
+
+  // Sync customizable chat accent & wallpaper CSS variables
+  useEffect(() => {
+    applyChatTheme(chatAccent, chatWallpaper, theme);
+  }, [chatAccent, chatWallpaper, theme]);
+
+  // If user clears PIN, ensure unlocked
+  useEffect(() => {
+    if (!appLockPin) setAppUnlocked(true);
+  }, [appLockPin]);
 
   // Allow opening the hidden Admin Portal directly via /admin or #admin
   useEffect(() => {
@@ -262,7 +276,10 @@ function InnerApp() {
         store.addGroupMessage(data.groupId, data.message, !isViewingChat || tabHidden);
       }
 
-      if (!isViewingChat || tabHidden) {
+      const targetId = data.kind === 'dm' ? data.convId : data.groupId;
+      const isMuted = Boolean(targetId && store.mutedIds.includes(targetId));
+
+      if (!isMuted && (!isViewingChat || tabHidden)) {
         const preview = data.message.type === 'text'
           ? data.message.content
           : data.message.type === 'image'
@@ -507,6 +524,14 @@ function InnerApp() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Global Viewable User Profile Modal */}
+      <UserProfileModal />
+
+      {/* 4-digit App Lock PIN screen */}
+      {user && appLockPin && !appUnlocked && !showAdmin && (
+        <AppLockScreen expectedPin={appLockPin} onUnlock={() => setAppUnlocked(true)} />
+      )}
 
       {/* Admin Portal */}
       {showAdmin && (

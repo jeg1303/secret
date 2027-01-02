@@ -51,14 +51,25 @@ interface Props {
   onSignalRef: React.MutableRefObject<((sig: CallSignal) => void) | null>;
 }
 
-const ICE_SERVERS: RTCConfiguration = {
-  iceServers: [
+function buildIceConfig(): RTCConfiguration {
+  const iceServers: RTCIceServer[] = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
     { urls: 'stun:stun3.l.google.com:19302' },
-  ],
-};
+  ];
+  const turnUrl = import.meta.env.VITE_TURN_URL as string | undefined;
+  if (turnUrl) {
+    iceServers.push({
+      urls: turnUrl.split(',').map((u) => u.trim()).filter(Boolean),
+      username: (import.meta.env.VITE_TURN_USERNAME as string | undefined) || undefined,
+      credential: (import.meta.env.VITE_TURN_CREDENTIAL as string | undefined) || undefined,
+    });
+  }
+  return { iceServers };
+}
+
+const ICE_SERVERS: RTCConfiguration = buildIceConfig();
 
 const RING_TIMEOUT_MS = 45000;
 
@@ -123,6 +134,8 @@ export default function CallModal({ call, onClose, onSignalRef }: Props) {
   const [selectedMicId, setSelectedMicId] = useState<string>('');
   const [showMicPicker, setShowMicPicker] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
+  const [signalQuality, setSignalQuality] = useState<'good' | 'fair' | 'poor'>('good');
+  const [rttMs, setRttMs] = useState<number | null>(null);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -144,6 +157,29 @@ export default function CallModal({ call, onClose, onSignalRef }: Props) {
   useEffect(() => {
     durationRef.current = duration;
   }, [duration]);
+
+  // Lightweight live WebRTC signal quality check (RTT via pc.getStats)
+  useEffect(() => {
+    if (status !== 'connected') return;
+    const id = setInterval(async () => {
+      const pc = pcRef.current;
+      if (!pc) return;
+      try {
+        const stats = await pc.getStats();
+        let bestRtt: number | null = null;
+        stats.forEach((report) => {
+          if (report.type === 'candidate-pair' && report.state === 'succeeded' && typeof report.currentRoundTripTime === 'number') {
+            bestRtt = Math.round(report.currentRoundTripTime * 1000);
+          }
+        });
+        if (bestRtt !== null) {
+          setRttMs(bestRtt);
+          setSignalQuality(bestRtt < 150 ? 'good' : bestRtt < 350 ? 'fair' : 'poor');
+        }
+      } catch {}
+    }, 4000);
+    return () => clearInterval(id);
+  }, [status]);
 
   // Start lightweight mic input level meter so user can visually verify their mic works
   const startMicMeter = useCallback((stream: MediaStream) => {
@@ -664,14 +700,25 @@ export default function CallModal({ call, onClose, onSignalRef }: Props) {
                   {status === 'reconnecting' ? (
                     <WifiOff size={12} className="text-amber-400" />
                   ) : (
-                    <Wifi size={12} className={status === 'connected' ? 'text-emerald-400' : 'text-brand-400'} />
+                    <Wifi
+                      size={12}
+                      className={
+                        status !== 'connected'
+                          ? 'text-brand-400'
+                          : signalQuality === 'good'
+                          ? 'text-emerald-400'
+                          : signalQuality === 'fair'
+                          ? 'text-amber-400'
+                          : 'text-red-400'
+                      }
+                    />
                   )}
                   <span className="text-[11px] font-semibold text-white uppercase tracking-wide">
                     {call.type === 'video' ? 'Video' : 'Voice'}
                   </span>
                   {status === 'connected' && (
                     <span className="text-[11px] font-mono text-emerald-300 pl-1.5 border-l border-white/15">
-                      {fmtDuration(duration)}
+                      {fmtDuration(duration)}{rttMs !== null ? ` • ${rttMs}ms` : ''}
                     </span>
                   )}
                 </div>

@@ -11,20 +11,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const db = getDB();
   const { data: user, error } = await db
     .from('users')
-    .select('id, user_id, name, email, bio, avatar, is_online, last_seen')
+    .select('id, user_id, name, email, bio, avatar, is_online, last_seen, hide_online, hide_read_receipts')
     .eq('id', me.id)
     .single();
 
   if (error || !user) return res.status(404).json({ error: 'User not found' });
 
   return res.status(200).json({
-    _id:      user.id,
-    userId:   user.user_id,
-    name:     user.name,
-    email:    user.email,
-    bio:      user.bio,
-    avatar:   user.avatar,
-    isOnline: user.is_online,
-    lastSeen: user.last_seen,
+    _id:              user.id,
+    userId:           user.user_id,
+    name:             user.name,
+    email:            user.email,
+    bio:              user.bio,
+    avatar:           user.avatar,
+    isOnline:         user.is_online,
+    lastSeen:         user.last_seen,
+    hideOnline:       Boolean((user as any).hide_online),
+    hideReadReceipts: Boolean((user as any).hide_read_receipts),
   });
 }

@@ -2,14 +2,17 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   ArrowLeft, Search, Phone, Video, Paperclip, FileText, Download,
   Send, Smile, Reply, Edit2, Trash2, X, ChevronDown, Image as ImageIcon,
-  PhoneIncoming, PhoneOutgoing, PhoneMissed,
+  PhoneIncoming, PhoneOutgoing, PhoneMissed, Pin, Star, Forward, Info,
+  BellOff, Clock, Mic,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../../store/useAppStore';
-import { conversationsApi, callsApi, getErrorMessage } from '../../lib/api';
+import api, { conversationsApi, groupsApi, callsApi, getErrorMessage } from '../../lib/api';
 import { getPusher } from '../../lib/pusher';
 import Avatar from '../layout/Avatar';
+import VoiceNoteRecorder from './VoiceNoteRecorder';
+import SharedMediaDrawer from './SharedMediaDrawer';
 import { fileSize, formatMessageTime } from '../../lib/utils';
 import {
   formatCallDuration,
@@ -21,9 +24,14 @@ import type { Message, Conversation, User } from '../../types';
 import Spinner from '../layout/Spinner';
 
 const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎉'];
+const QUICK_EMOJIS = ['😀', '😂', '😍', '🥳', '🔥', '❤️', '👍', '👏', '🙏', '😎', '😢', '😮', '💯', '🎉', '✨', '🤝'];
+const isAudioFile = (name?: string) => /voice-note|\.(webm|mp3|m4a|ogg|wav)$/i.test(name || '');
 
 export default function ChatWindow() {
-  const { user, activeConvId, conversations, updateConversation, setMobilePanel, setActiveConv, setPendingCall } = useAppStore();
+  const {
+    user, activeConvId, conversations, groups, updateConversation, setMobilePanel,
+    setActiveConv, setPendingCall, openUserProfile, mutedIds,
+  } = useAppStore();
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -42,6 +50,12 @@ export default function ChatWindow() {
   const [attachment, setAttachment] = useState<PreparedUpload | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<{ url: string; name?: string } | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [showMedia, setShowMedia] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [pinnedMessage, setPinnedMessage] = useState<{ _id: string; content: string; type: string; fileName?: string } | null>(null);
+  const [disappearHours, setDisappearHours] = useState(0);
+  const [forwardMsg, setForwardMsg] = useState<Message | null>(null);
+  const [starredIds, setStarredIds] = useState<Set<string>>(new Set());
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -70,6 +84,13 @@ export default function ChatWindow() {
       })
       .catch(console.error)
       .finally(() => setLoading(false));
+
+    api.get(`/chats/${activeConvId}/meta?type=conv`)
+      .then((r) => {
+        setPinnedMessage(r.data.pinnedMessage || null);
+        setDisappearHours(Number(r.data.disappearHours || 0));
+      })
+      .catch(() => {});
   }, [activeConvId]);
 
   // Scroll to bottom ONLY when shouldScrollRef is true
@@ -107,6 +128,16 @@ export default function ChatWindow() {
       if (userId === user._id) return;
       setTypingUsers((prev) => (prev.includes(name) ? prev : [...prev, name]));
       setTimeout(() => setTypingUsers((prev) => prev.filter((n) => n !== name)), 3000);
+    });
+
+    channel.bind('pinned-updated', () => {
+      api.get(`/chats/${activeConvId}/meta?type=conv`)
+        .then((r) => setPinnedMessage(r.data.pinnedMessage || null))
+        .catch(() => {});
+    });
+
+    channel.bind('disappear-updated', ({ hours }: { hours: number }) => {
+      setDisappearHours(Number(hours || 0));
     });
 
     return () => {
@@ -250,6 +281,72 @@ export default function ChatWindow() {
     setContextMenu(null);
   }
 
+  async function sendVoiceNote(upload: PreparedUpload) {
+    if (!activeConvId) return;
+    setSending(true);
+    try {
+      const r = await conversationsApi.sendMessage(activeConvId, {
+        file: upload.file,
+        fileName: upload.fileName,
+        fileType: upload.fileType,
+        content: '',
+        replyTo: replyTo?._id,
+      });
+      shouldScrollRef.current = true;
+      setMessages((prev) => (prev.some((m) => m._id === r.data._id) ? prev : [...prev, r.data]));
+      if (conv) updateConversation({ ...conv, lastMessage: r.data });
+      setReplyTo(null);
+      toast.success('Voice note sent!');
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Voice note failed'));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function handlePin(msg: Message | null) {
+    if (!activeConvId) return;
+    try {
+      await api.post(`/chats/${activeConvId}/pin`, { messageId: msg ? msg._id : null, convType: 'conversation' });
+      setPinnedMessage(msg ? { _id: msg._id, content: msg.content, type: msg.type, fileName: msg.fileName } : null);
+      toast.success(msg ? 'Message pinned!' : 'Unpinned');
+    } catch {
+      toast.error('Could not update pin');
+    }
+    setContextMenu(null);
+  }
+
+  async function handleStar(msgId: string) {
+    try {
+      const r = await api.post(`/messages/${msgId}/star`);
+      setStarredIds((prev) => {
+        const next = new Set(prev);
+        if (r.data.starred) next.add(msgId);
+        else next.delete(msgId);
+        return next;
+      });
+      toast.success(r.data.starred ? 'Message starred!' : 'Removed from starred');
+    } catch {
+      toast.error('Could not star message');
+    }
+    setContextMenu(null);
+  }
+
+  async function forwardTo(targetType: 'dm' | 'group', targetId: string, label: string) {
+    if (!forwardMsg) return;
+    try {
+      const payload = forwardMsg.type === 'text'
+        ? { content: forwardMsg.content }
+        : { content: forwardMsg.content || `[Forwarded ${forwardMsg.type}] ${forwardMsg.fileName || ''}\n${forwardMsg.fileUrl || ''}` };
+      if (targetType === 'dm') await conversationsApi.sendMessage(targetId, payload);
+      else await groupsApi.sendMessage(targetId, payload);
+      toast.success(`Forwarded to ${label}`);
+      setForwardMsg(null);
+    } catch {
+      toast.error('Forward failed');
+    }
+  }
+
   async function handleReact(msgId: string, emoji: string) {
     if (!activeConvId) return;
     try {
@@ -333,40 +430,70 @@ export default function ChatWindow() {
           <ArrowLeft size={19} />
         </button>
         {otherUser && (
-          <Avatar name={otherUser.name} avatar={otherUser.avatar} id={otherUser._id} size="sm" online={otherUser.isOnline} />
+          <button
+            type="button"
+            onClick={() => openUserProfile({ userId: otherUser._id })}
+            className="flex items-center gap-3 flex-1 min-w-0 text-left hover:opacity-90 transition-opacity"
+            title="View profile"
+          >
+            <Avatar name={otherUser.name} avatar={otherUser.avatar} id={otherUser._id} size="sm" online={otherUser.isOnline} />
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-semibold text-white truncate flex items-center gap-1.5">
+                <span className="truncate">{otherUser.name}</span>
+                {mutedIds.includes(activeConvId) && <BellOff size={12} className="text-white/40 flex-shrink-0" />}
+                {disappearHours > 0 && <Clock size={12} className="text-amber-400 flex-shrink-0" />}
+              </div>
+              <div className="text-[11px] text-white/45 truncate">
+                {typingUsers.length > 0 ? (
+                  <span className="text-brand-400 font-medium">typing…</span>
+                ) : otherUser.isOnline ? (
+                  <span className="text-emerald-400">Online • tap for profile</span>
+                ) : (
+                  `@${otherUser.userId} • tap for profile`
+                )}
+              </div>
+            </div>
+          </button>
         )}
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-semibold text-white truncate">
-            {otherUser?.name ?? 'Unknown'}
-          </div>
-          <div className="text-[11px] text-white/45 truncate">
-            {typingUsers.length > 0 ? (
-              <span className="text-brand-400 font-medium">typing…</span>
-            ) : otherUser?.isOnline ? (
-              <span className="text-emerald-400">Online</span>
-            ) : (
-              otherUser?.userId ? `@${otherUser.userId}` : 'Offline'
-            )}
-          </div>
-        </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5 sm:gap-1">
           <button onClick={() => startCall('voice')}
             title="Voice call"
-            className="p-2.5 rounded-xl hover:bg-emerald-500/15 text-white/70 hover:text-emerald-400 transition-colors">
+            className="p-2 rounded-xl hover:bg-emerald-500/15 text-white/70 hover:text-emerald-400 transition-colors">
             <Phone size={18} />
           </button>
           <button onClick={() => startCall('video')}
             title="Video call"
-            className="p-2.5 rounded-xl hover:bg-brand-500/15 text-white/70 hover:text-brand-400 transition-colors">
+            className="p-2 rounded-xl hover:bg-brand-500/15 text-white/70 hover:text-brand-400 transition-colors">
             <Video size={18} />
           </button>
           <button onClick={() => { setShowSearch((v) => !v); setSearchQ(''); setSearchResults([]); }}
             title="Search chat"
-            className="p-2.5 rounded-xl hover:bg-white/10 text-white/60 hover:text-white transition-colors">
+            className="p-2 rounded-xl hover:bg-white/10 text-white/60 hover:text-white transition-colors">
             <Search size={17} />
+          </button>
+          <button onClick={() => setShowMedia(true)}
+            title="Shared media & info"
+            className="p-2 rounded-xl hover:bg-white/10 text-white/60 hover:text-white transition-colors">
+            <Info size={17} />
           </button>
         </div>
       </div>
+
+      {/* Pinned message bar */}
+      {pinnedMessage && (
+        <div className="px-4 py-2 bg-brand-500/10 border-b border-brand-500/20 flex items-center gap-2.5 flex-shrink-0">
+          <Pin size={13} className="text-brand-400 flex-shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-[10px] font-bold text-brand-400 uppercase tracking-wide">Pinned Message</p>
+            <p className="text-xs text-white/80 truncate">
+              {pinnedMessage.content || (pinnedMessage.type === 'image' ? '📷 Photo' : `📎 ${pinnedMessage.fileName || 'File'}`)}
+            </p>
+          </div>
+          <button onClick={() => handlePin(null)} className="text-white/40 hover:text-white p-1" title="Unpin">
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Search bar */}
       <AnimatePresence>
@@ -501,6 +628,13 @@ export default function ChatWindow() {
                             <p className="text-sm px-2 pb-1 whitespace-pre-wrap break-words">{msg.content}</p>
                           )}
                         </div>
+                      ) : msg.type === 'file' && isAudioFile(msg.fileName) ? (
+                        <div className="min-w-[215px] space-y-1">
+                          <div className="flex items-center gap-1.5 text-[10px] font-semibold opacity-80">
+                            <Mic size={11} /> Voice Note
+                          </div>
+                          <audio controls src={msg.fileUrl} className="w-full h-8" preload="metadata" />
+                        </div>
                       ) : msg.type === 'file' ? (
                         <a
                           href={msg.fileUrl}
@@ -553,8 +687,24 @@ export default function ChatWindow() {
                           <Reply size={12} />
                         </button>
                         <button onClick={() => setReactionPickerFor(reactionPickerFor === msg._id ? null : msg._id)}
+                          title="React"
                           className="p-1.5 rounded-lg text-white/50 hover:text-white bg-white/[0.06] hover:bg-white/[0.12]">
                           <Smile size={12} />
+                        </button>
+                        <button onClick={() => handleStar(msg._id)}
+                          title="Star"
+                          className={`p-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] ${starredIds.has(msg._id) ? 'text-amber-400' : 'text-white/50 hover:text-amber-300'}`}>
+                          <Star size={12} />
+                        </button>
+                        <button onClick={() => handlePin(msg)}
+                          title="Pin"
+                          className="p-1.5 rounded-lg text-white/50 hover:text-brand-300 bg-white/[0.06] hover:bg-white/[0.12]">
+                          <Pin size={12} />
+                        </button>
+                        <button onClick={() => setForwardMsg(msg)}
+                          title="Forward"
+                          className="p-1.5 rounded-lg text-white/50 hover:text-white bg-white/[0.06] hover:bg-white/[0.12]">
+                          <Forward size={12} />
                         </button>
                         {isOwn && msg.type === 'text' && (
                           <button onClick={() => { setEditingMsg(msg); setText(msg.content); inputRef.current?.focus(); }}
@@ -662,9 +812,36 @@ export default function ChatWindow() {
         </div>
       )}
 
+      {/* Quick Emoji Picker popover */}
+      <AnimatePresence>
+        {showEmojiPicker && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            className="mx-3 mb-2 p-2.5 card flex flex-wrap gap-1.5 justify-center flex-shrink-0"
+          >
+            {QUICK_EMOJIS.map((em) => (
+              <button
+                key={em}
+                type="button"
+                onClick={() => {
+                  setText((t) => t + em);
+                  setShowEmojiPicker(false);
+                  inputRef.current?.focus();
+                }}
+                className="text-xl hover:scale-125 transition-transform p-1"
+              >
+                {em}
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Input bar */}
       <div
-        className="px-2.5 sm:px-4 pt-2.5 glass-bar border-t border-glass flex items-end gap-1.5 sm:gap-2 flex-shrink-0"
+        className="px-2 sm:px-4 pt-2.5 glass-bar border-t border-glass flex items-end gap-1 sm:gap-2 flex-shrink-0"
         style={{ paddingBottom: 'max(0.65rem, env(safe-area-inset-bottom))' }}
       >
         <input ref={fileRef} type="file" className="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,.csv,application/*,text/*" onChange={handleFileUpload} />
@@ -672,16 +849,24 @@ export default function ChatWindow() {
         <button
           onClick={() => fileRef.current?.click()}
           title="Upload file"
-          className="p-2.5 rounded-xl text-white/55 hover:text-white hover:bg-white/10 transition-colors flex-shrink-0"
+          className="p-2 rounded-xl text-white/55 hover:text-white hover:bg-white/10 transition-colors flex-shrink-0"
         >
           <Paperclip size={18} />
         </button>
         <button
           onClick={() => imageRef.current?.click()}
           title="Upload photo"
-          className="p-2.5 rounded-xl text-white/55 hover:text-brand-300 hover:bg-white/10 transition-colors flex-shrink-0"
+          className="p-2 rounded-xl text-white/55 hover:text-brand-300 hover:bg-white/10 transition-colors flex-shrink-0"
         >
           <ImageIcon size={18} />
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowEmojiPicker((v) => !v)}
+          title="Emojis"
+          className="hidden sm:flex p-2 rounded-xl text-white/55 hover:text-amber-300 hover:bg-white/10 transition-colors flex-shrink-0"
+        >
+          <Smile size={18} />
         </button>
         <textarea
           ref={inputRef}
@@ -699,6 +884,9 @@ export default function ChatWindow() {
             t.style.height = Math.min(t.scrollHeight, 128) + 'px';
           }}
         />
+        {!text.trim() && !attachment && !editingMsg ? (
+          <VoiceNoteRecorder onSend={sendVoiceNote} disabled={sending} />
+        ) : null}
         <button
           onClick={editingMsg ? handleEdit : handleSend}
           disabled={sending || (!text.trim() && !attachment)}
@@ -754,6 +942,18 @@ export default function ChatWindow() {
               className="flex items-center gap-2 w-full px-4 py-2 text-sm text-white/70 hover:bg-white/5 hover:text-white transition-colors">
               <Reply size={14} /> Reply
             </button>
+            <button onClick={() => handlePin(contextMenu.msg)}
+              className="flex items-center gap-2 w-full px-4 py-2 text-sm text-white/70 hover:bg-white/5 hover:text-white transition-colors">
+              <Pin size={14} /> Pin
+            </button>
+            <button onClick={() => handleStar(contextMenu.msg._id)}
+              className="flex items-center gap-2 w-full px-4 py-2 text-sm text-white/70 hover:bg-white/5 hover:text-amber-300 transition-colors">
+              <Star size={14} /> Star
+            </button>
+            <button onClick={() => { setForwardMsg(contextMenu.msg); setContextMenu(null); }}
+              className="flex items-center gap-2 w-full px-4 py-2 text-sm text-white/70 hover:bg-white/5 hover:text-white transition-colors">
+              <Forward size={14} /> Forward
+            </button>
             {contextMenu.msg.sender === user?._id && (
               <>
                 <button onClick={() => { setEditingMsg(contextMenu.msg); setText(contextMenu.msg.content); setContextMenu(null); inputRef.current?.focus(); }}
@@ -769,6 +969,47 @@ export default function ChatWindow() {
           </motion.div>
         )}
       </AnimatePresence>
+      {/* Shared Media & Disappearing Messages drawer */}
+      {showMedia && activeConvId && (
+        <SharedMediaDrawer
+          chatId={activeConvId}
+          convType="conversation"
+          disappearHours={disappearHours}
+          onDisappearChange={setDisappearHours}
+          onClose={() => setShowMedia(false)}
+        />
+      )}
+
+      {/* Forward Message Modal */}
+      {forwardMsg && (
+        <div className="fixed inset-0 z-[270] bg-black/80 flex items-center justify-center p-4" onClick={() => setForwardMsg(null)}>
+          <div className="card w-full max-w-sm max-h-[80vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-glass">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2"><Forward size={15} className="text-brand-400" /> Forward message</h3>
+              <button onClick={() => setForwardMsg(null)} className="text-white/50 hover:text-white"><X size={16} /></button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+              {conversations.filter((c) => c._id !== activeConvId).map((c) => {
+                const p = c.participants.find((u) => u._id !== user?._id);
+                if (!p) return null;
+                return (
+                  <button key={c._id} onClick={() => forwardTo('dm', c._id, p.name)} className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-white/[0.08] text-left">
+                    <Avatar name={p.name} avatar={p.avatar} id={p._id} size="xs" />
+                    <span className="text-xs font-semibold text-white truncate">{p.name}</span>
+                  </button>
+                );
+              })}
+              {groups.map((g) => (
+                <button key={g._id} onClick={() => forwardTo('group', g._id, g.name)} className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-white/[0.08] text-left">
+                  <div className="w-7 h-7 rounded-lg bg-brand-500/20 text-brand-400 flex items-center justify-center text-xs font-bold">#</div>
+                  <span className="text-xs font-semibold text-white truncate">{g.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Active call */}
       {/* Active call is handled globally in App.tsx */}
     </div>
