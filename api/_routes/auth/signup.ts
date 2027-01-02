@@ -5,6 +5,7 @@ import { getDB, getRawSql } from '../../_lib/db.js';
 import { signToken } from '../../_lib/auth.js';
 import {
   ensureUsernameIndex,
+  generateUniqueUsername,
   isUsernameTaken,
   isValidUsername,
   normalizeUsername,
@@ -15,19 +16,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const { name, username, email, password } = req.body ?? {};
 
-  if (!name?.trim() || !username?.trim() || !email?.trim() || !password) {
-    return res.status(400).json({ error: 'Name, username, email and password are required' });
+  if (!name?.trim() || !email?.trim() || !password) {
+    return res.status(400).json({ error: 'Name, email and password are required' });
   }
   if (String(password).length < 8) {
     return res.status(400).json({ error: 'Password must be at least 8 characters' });
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email))) {
     return res.status(400).json({ error: 'Invalid email address' });
-  }
-
-  const cleanUsername = normalizeUsername(String(username));
-  if (!isValidUsername(cleanUsername)) {
-    return res.status(400).json({ error: 'Username must be 3–24 characters (letters, numbers, _ . -)' });
   }
 
   await ensureUsernameIndex().catch(() => {});
@@ -41,9 +37,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(409).json({ error: 'An account with this email already exists' });
   }
 
-  // Check duplicate username (case-insensitive)
-  if (await isUsernameTaken(cleanUsername)) {
-    return res.status(409).json({ error: `Username "@${cleanUsername}" is already taken` });
+  // Auto-generate a unique @username if the user didn't supply one
+  let cleanUsername = '';
+  if (username && String(username).trim()) {
+    cleanUsername = normalizeUsername(String(username));
+    if (!isValidUsername(cleanUsername)) {
+      return res.status(400).json({ error: 'Username must be 3–24 characters (letters, numbers, _ . -)' });
+    }
+    if (await isUsernameTaken(cleanUsername)) {
+      return res.status(409).json({ error: `Username "@${cleanUsername}" is already taken` });
+    }
+  } else {
+    cleanUsername = await generateUniqueUsername(String(name).trim() || normalEmail.split('@')[0]);
   }
 
   const hashed = await bcrypt.hash(String(password), 12);

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Eye, EyeOff, MessageCircle, Loader2, CheckCircle2, XCircle, AtSign, KeyRound } from 'lucide-react';
+import { Eye, EyeOff, MessageCircle, Loader2, KeyRound } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { authApi, getErrorMessage } from '../../lib/api';
 import { useAppStore } from '../../store/useAppStore';
@@ -29,7 +29,6 @@ export default function AuthPage({ onOpenAdmin }: { onOpenAdmin?: () => void }) 
 
   const [form, setForm] = useState({
     name: '',
-    username: '',
     identifier: '',
     email: '',
     password: '',
@@ -37,8 +36,6 @@ export default function AuthPage({ onOpenAdmin }: { onOpenAdmin?: () => void }) 
     newPassword: '',
   });
 
-  const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
-  const [usernameErr, setUsernameErr] = useState<string>('');
   const [googleClientId, setGoogleClientId] = useState<string>('');
   const [resetHint, setResetHint] = useState<string>('');
   const googleBtnRef = useRef<HTMLDivElement>(null);
@@ -105,33 +102,6 @@ export default function AuthPage({ onOpenAdmin }: { onOpenAdmin?: () => void }) 
     return () => { cancelled = true; };
   }, [googleClientId, mode, setAuth]);
 
-  // Live username availability check on signup
-  useEffect(() => {
-    if (mode !== 'signup') return;
-    const raw = form.username.trim().replace(/^@+/, '').toLowerCase();
-    if (!raw) {
-      setUsernameStatus('idle');
-      setUsernameErr('');
-      return;
-    }
-    setUsernameStatus('checking');
-    const t = setTimeout(async () => {
-      try {
-        const r = await authApi.checkUsername(raw);
-        if (r.data.available) {
-          setUsernameStatus('available');
-          setUsernameErr('');
-        } else {
-          setUsernameStatus('taken');
-          setUsernameErr(r.data.error || 'Unavailable');
-        }
-      } catch {
-        setUsernameStatus('idle');
-      }
-    }, 350);
-    return () => clearTimeout(t);
-  }, [form.username, mode]);
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -145,13 +115,10 @@ export default function AuthPage({ onOpenAdmin }: { onOpenAdmin?: () => void }) 
         setAuth(user as AuthUser, token);
         toast.success(`Welcome back, @${user.userId}!`);
       } else if (mode === 'signup') {
-        const cleanUser = form.username.trim().replace(/^@+/, '').toLowerCase();
         if (!form.name.trim()) return toast.error('Full name is required');
-        if (usernameStatus === 'taken') return toast.error(usernameErr || 'Pick a different username');
         if (form.password.length < 8) return toast.error('Password must be at least 8 characters');
         const res = await authApi.signup({
           name: form.name.trim(),
-          username: cleanUser,
           email: form.email.trim(),
           password: form.password,
         });
@@ -251,41 +218,12 @@ export default function AuthPage({ onOpenAdmin }: { onOpenAdmin?: () => void }) 
               )}
 
               {mode === 'signup' && (
-                <>
-                  <div>
-                    <label className="block text-xs font-medium text-white/60 mb-1">Full Name</label>
-                    <input type="text" className="input" placeholder="Your full name"
-                      value={form.name} onChange={update('name')} required autoComplete="name" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-white/60 mb-1">Unique Username</label>
-                    <div className="relative">
-                      <AtSign size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/35" />
-                      <input
-                        type="text"
-                        className="input pl-9 pr-9 lowercase"
-                        placeholder="your_username"
-                        value={form.username}
-                        onChange={(e) => setForm((f) => ({ ...f, username: e.target.value.replace(/\s/g, '') }))}
-                        required
-                        minLength={3}
-                        maxLength={24}
-                        autoComplete="username"
-                      />
-                      <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                        {usernameStatus === 'checking' && <Loader2 size={15} className="animate-spin text-white/40" />}
-                        {usernameStatus === 'available' && <CheckCircle2 size={16} className="text-emerald-400" />}
-                        {usernameStatus === 'taken' && <XCircle size={16} className="text-red-400" />}
-                      </div>
-                    </div>
-                    {usernameStatus === 'available' && (
-                      <p className="text-[11px] text-emerald-400 mt-1">Available! No one else can take this username.</p>
-                    )}
-                    {usernameStatus === 'taken' && (
-                      <p className="text-[11px] text-red-400 mt-1">{usernameErr}</p>
-                    )}
-                  </div>
-                </>
+                <div>
+                  <label className="block text-xs font-medium text-white/60 mb-1">Full Name</label>
+                  <input type="text" className="input" placeholder="Your full name"
+                    value={form.name} onChange={update('name')} required autoComplete="name" />
+                  <p className="text-[11px] text-white/35 mt-1">We'll automatically create a unique @username for you.</p>
+                </div>
               )}
 
               {(mode === 'login' || mode === 'forgot' || mode === 'reset') && (
@@ -386,7 +324,7 @@ export default function AuthPage({ onOpenAdmin }: { onOpenAdmin?: () => void }) 
 
               <button
                 type="submit"
-                disabled={loading || (mode === 'signup' && usernameStatus === 'taken')}
+                disabled={loading}
                 className="btn-primary w-full mt-2 flex items-center justify-center gap-2"
               >
                 {loading && <Loader2 size={17} className="animate-spin" />}

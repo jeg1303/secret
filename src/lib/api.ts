@@ -73,7 +73,7 @@ export const authApi = {
   config: () => api.get('/auth/config'),
   checkUsername: (username: string, excludeId?: string) =>
     api.get(`/auth/check-username?username=${encodeURIComponent(username)}${excludeId ? `&excludeId=${encodeURIComponent(excludeId)}` : ''}`),
-  signup: (data: { name: string; username: string; email: string; password: string }) =>
+  signup: (data: { name: string; username?: string; email: string; password: string }) =>
     api.post('/auth/signup', data),
   login: (data: { identifier: string; password: string }) =>
     api.post('/auth/login', data),
