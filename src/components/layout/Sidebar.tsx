@@ -23,8 +23,14 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ compact = false }: SidebarProps) {
-  const { user, activeSection, setActiveSection, theme, toggleTheme, clearAuth, setMobilePanel } =
-    useAppStore();
+  const {
+    user, activeSection, setActiveSection, theme, toggleTheme, clearAuth, setMobilePanel,
+    conversations, groups,
+  } = useAppStore();
+  const chatUnread = conversations.reduce((a, c) => a + (c.unreadCount ?? 0), 0);
+  const groupUnread = groups.reduce((a, g) => a + (g.unreadCount ?? 0), 0);
+  const getBadge = (id: ActiveSection) =>
+    id === 'chats' ? chatUnread : id === 'groups' ? groupUnread : 0;
 
   async function handleLogout() {
     try { await authApi.logout(); } catch {}
@@ -43,20 +49,28 @@ export default function Sidebar({ compact = false }: SidebarProps) {
     // Mobile bottom bar
     return (
       <div className="flex items-center justify-around px-2 py-1 glass-bar border-t border-glass safe-area-inset-bottom">
-        {NAV.slice(0, 5).map(({ id, icon, label }) => (
-          <button
-            key={id}
-            onClick={() => handleNav(id)}
-            className={`flex flex-col items-center gap-0.5 p-2 rounded-xl transition-all ${
-              activeSection === id
-                ? 'text-brand-500'
-                : 'text-surface-400 hover:text-surface-600 dark:hover:text-surface-300'
-            }`}
-          >
-            {icon}
-            <span className="text-[10px] font-medium">{label}</span>
-          </button>
-        ))}
+        {NAV.slice(0, 5).map(({ id, icon, label }) => {
+          const badge = getBadge(id);
+          return (
+            <button
+              key={id}
+              onClick={() => handleNav(id)}
+              className={`relative flex flex-col items-center gap-0.5 p-2 rounded-xl transition-all ${
+                activeSection === id
+                  ? 'text-brand-400'
+                  : 'text-surface-400 hover:text-surface-600 dark:hover:text-surface-300'
+              }`}
+            >
+              {icon}
+              {badge > 0 && (
+                <span className="absolute top-1 right-1.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-bold text-white flex items-center justify-center bg-gradient-to-br from-brand-500 to-violet-500 shadow">
+                  {badge > 99 ? '99+' : badge}
+                </span>
+              )}
+              <span className="text-[10px] font-medium">{label}</span>
+            </button>
+          );
+        })}
         <button
           onClick={() => handleNav('settings')}
           className={`flex flex-col items-center gap-0.5 p-2 rounded-xl transition-all ${
@@ -90,16 +104,24 @@ export default function Sidebar({ compact = false }: SidebarProps) {
 
       {/* Nav */}
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-        {NAV.map(({ id, icon, label }) => (
-          <button
-            key={id}
-            onClick={() => handleNav(id)}
-            className={`sidebar-item ${activeSection === id ? 'active' : ''}`}
-          >
-            {icon}
-            {label}
-          </button>
-        ))}
+        {NAV.map(({ id, icon, label }) => {
+          const badge = getBadge(id);
+          return (
+            <button
+              key={id}
+              onClick={() => handleNav(id)}
+              className={`sidebar-item ${activeSection === id ? 'active' : ''}`}
+            >
+              {icon}
+              <span className="flex-1 text-left">{label}</span>
+              {badge > 0 && (
+                <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-bold text-white flex items-center justify-center bg-gradient-to-br from-brand-500 to-violet-500 shadow-glow-sm">
+                  {badge > 99 ? '99+' : badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </nav>
 
       {/* Bottom */}

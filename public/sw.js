@@ -1,4 +1,4 @@
-const CACHE = 'nnp-v3';
+const CACHE = 'nnp-v4';
 const PRECACHE = ['/'];
 
 self.addEventListener('install', (e) => {
@@ -63,6 +63,26 @@ self.addEventListener('push', (e) => {
       icon:    '/icons/icon-192.svg',
       badge:   '/icons/icon-192.svg',
       vibrate: [200, 100, 200],
+      data:    data.data ?? {},
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const payload = e.notification.data || {};
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client) {
+          client.focus();
+          client.postMessage({ type: 'nnp-notification-click', payload });
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow('/');
+      }
     })
   );
 });

@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth } from '../../../_lib/auth.js';
 import { getDB } from '../../../_lib/db.js';
-import { triggerGroup } from '../../../_lib/pusherServer.js';
+import { triggerGroup, triggerUser } from '../../../_lib/pusherServer.js';
 import { uploadToCloudinary } from '../../../_lib/upload.js';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -102,6 +102,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const out = formatMessage({ ...(msg as any), reply_to: replyTo });
     await triggerGroup(groupId, 'new-message', { ...out, _senderId: me.id });
+
+    // Also notify all other group members' personal channels for instant notifications & unread badges
+    const [{ data: members }, { data: groupInfo }, { data: senderProfile }] = await Promise.all([
+      db.from('group_members').select('user_id').eq('group_id', groupId),
+      db.from('groups').select('name').eq('id', groupId).maybeSingle(),
+      db.from('users').select('name, avatar').eq('id', me.id).maybeSingle(),
+    ]);
+    const recipients = ((members ?? []) as any[]).map((m) => String(m.user_id)).filter((id) => id !== me.id);
+    await Promise.all(
+      recipients.map((uid) =>
+        triggerUser(uid, 'new-message-notify', {
+          kind: 'group',
+          groupId,
+          groupName: groupInfo?.name ?? 'Group',
+          sender: { id: me.id, name: senderProfile?.name ?? me.name, avatar: senderProfile?.avatar ?? undefined },
+          message: out,
+        })
+      )
+    );
 
     return res.status(201).json(out);
   }

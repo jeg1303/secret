@@ -1,10 +1,12 @@
 import Pusher from 'pusher-js';
-import type {
-  ChannelAuthorizationRequestParams,
-  ChannelAuthorizationCallback,
-} from 'pusher-js';
+import type { ChannelAuthorizationCallback } from 'pusher-js';
 
 let pusherInstance: Pusher | null = null;
+
+interface AuthParams {
+  socketId: string;
+  channelName: string;
+}
 
 export function getPusher(): Pusher {
   if (!pusherInstance) {
@@ -21,7 +23,7 @@ export function getPusher(): Pusher {
       // Custom channel authorization that always uses the latest JWT from localStorage
       channelAuthorization: {
         customHandler: (
-          params: ChannelAuthorizationRequestParams,
+          params: AuthParams,
           callback: ChannelAuthorizationCallback,
         ) => {
           const token = localStorage.getItem('nnp_token') || '';
@@ -36,7 +38,12 @@ export function getPusher(): Pusher {
               channel_name: params.channelName,
             }),
           })
-            .then((r) => r.json())
+            .then(async (r) => {
+              if (!r.ok) {
+                throw new Error(`Pusher auth failed (${r.status})`);
+              }
+              return r.json();
+            })
             .then((data) => callback(null, data))
             .catch((err) => callback(new Error(String(err)), null));
         },

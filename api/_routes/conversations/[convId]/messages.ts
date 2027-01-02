@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth } from '../../../_lib/auth.js';
 import { getDB } from '../../../_lib/db.js';
-import { triggerConv } from '../../../_lib/pusherServer.js';
+import { triggerConv, triggerUser } from '../../../_lib/pusherServer.js';
 import { uploadToCloudinary } from '../../../_lib/upload.js';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -109,6 +109,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const out = formatMessage({ ...(msg as any), reply_to: replyTo });
     // Trigger Pusher for the recipient — sender already has it from the HTTP response
     await triggerConv(convId, 'new-message', { ...out, _senderId: me.id });
+
+    // Also notify recipient's personal channel for instant background notifications & unread badges
+    const recipientId = conv.participant_a === me.id ? conv.participant_b : conv.participant_a;
+    if (recipientId) {
+      const { data: senderProfile } = await db.from('users').select('name, avatar').eq('id', me.id).maybeSingle();
+      await triggerUser(String(recipientId), 'new-message-notify', {
+        kind: 'dm',
+        convId,
+        sender: { id: me.id, name: senderProfile?.name ?? me.name, avatar: senderProfile?.avatar ?? undefined },
+        message: out,
+      });
+    }
 
     return res.status(201).json(out);
   }

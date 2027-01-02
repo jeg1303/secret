@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Search, UserPlus, Check, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
-import { usersApi, friendsApi } from '../../lib/api';
+import { usersApi, friendsApi, getErrorMessage } from '../../lib/api';
 import Avatar from '../layout/Avatar';
 import Spinner from '../layout/Spinner';
 import type { User as UserType } from '../../types';
@@ -40,8 +40,7 @@ export default function AddFriend() {
       setSent(true);
       toast.success(`Friend request sent to ${result.name}!`);
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Failed to send request';
-      toast.error(msg);
+      toast.error(getErrorMessage(err, 'Failed to send request'));
     }
   }
 

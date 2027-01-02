@@ -18,7 +18,13 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err: AxiosError) => {
-    if (err.response?.status === 401) {
+    const reqUrl = err.config?.url ?? '';
+    const isAuthAttempt =
+      reqUrl.includes('/auth/login') ||
+      reqUrl.includes('/auth/signup') ||
+      reqUrl.includes('/auth/forgot-password');
+
+    if (err.response?.status === 401 && !isAuthAttempt) {
       localStorage.removeItem('nnp_token');
       localStorage.removeItem('nnp_user');
       window.location.reload();
@@ -26,6 +32,34 @@ api.interceptors.response.use(
     return Promise.reject(err);
   }
 );
+
+/**
+ * Safely extract a readable string error message from Axios/fetch/Vercel errors.
+ * Prevents React error #31 when an error payload is an object like { code, message }.
+ */
+export function getErrorMessage(err: unknown, fallback = 'Something went wrong'): string {
+  if (!err) return fallback;
+  if (typeof err === 'string') return err;
+
+  const data = (err as { response?: { data?: unknown } })?.response?.data;
+  if (typeof data === 'string' && data.trim()) {
+    return data.length > 180 ? fallback : data.trim();
+  }
+  if (data && typeof data === 'object') {
+    const obj = data as Record<string, unknown>;
+    if (typeof obj.error === 'string' && obj.error.trim()) return obj.error;
+    if (obj.error && typeof obj.error === 'object') {
+      const nested = obj.error as Record<string, unknown>;
+      if (typeof nested.message === 'string' && nested.message.trim()) return nested.message;
+      if (typeof nested.code === 'string' && nested.code.trim()) return nested.code;
+    }
+    if (typeof obj.message === 'string' && obj.message.trim()) return obj.message;
+  }
+
+  const msg = (err as { message?: unknown })?.message;
+  if (typeof msg === 'string' && msg.trim()) return msg;
+  return fallback;
+}
 
 export default api;
 
@@ -94,6 +128,8 @@ export const callsApi = {
   signal: (data: { toUserId: string; type: string; payload?: unknown; convId?: string; callType?: 'voice' | 'video' }) =>
     api.post('/calls/signal', data),
 };
+
+// --- Groups ---
 export const groupsApi = {
   create: (data: { name: string; memberIds: string[]; description?: string }) =>
     api.post('/groups', data),

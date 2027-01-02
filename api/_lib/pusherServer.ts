@@ -30,3 +30,11 @@ export async function triggerGroup(groupId: string, event: string, data: unknown
     console.error('Pusher trigger error:', err);
   }
 }
+
+export async function triggerUser(userId: string, event: string, data: unknown) {
+  try {
+    await getPusherServer().trigger(`private-user-${userId}`, event, data);
+  } catch (err) {
+    console.error('Pusher user trigger error:', err);
+  }
+}

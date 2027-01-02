@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Eye, EyeOff, MessageCircle, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { authApi } from '../../lib/api';
+import { authApi, getErrorMessage } from '../../lib/api';
 import { useAppStore } from '../../store/useAppStore';
 import type { AuthUser } from '../../types';
 
@@ -41,8 +41,7 @@ export default function AuthPage() {
         setMode('login');
       }
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Something went wrong';
-      toast.error(msg);
+      toast.error(getErrorMessage(err, 'Something went wrong'));
     } finally {
       setLoading(false);
     }
