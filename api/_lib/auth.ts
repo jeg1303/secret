@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getRawSql } from './db.js';
-import { ensureUserStatusColumns, getRestrictionMessage } from './userStatus.js';
+import { getRestrictionMessage } from './userStatus.js';
 
 const JWT_SECRET = process.env.JWT_SECRET!;
 if (!JWT_SECRET) console.error('JWT_SECRET is not set');
@@ -32,7 +32,6 @@ export async function requireAuth(
   const token = auth.slice(7);
   try {
     const payload = verifyToken(token);
-    await ensureUserStatusColumns().catch(() => {});
     const sql = getRawSql();
 
     const rows = await sql`

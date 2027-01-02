@@ -1,4 +1,4 @@
-const CACHE = 'nnp-v6';
+const CACHE = 'nnp-v7';
 const PRECACHE = ['/'];
 
 self.addEventListener('install', (e) => {

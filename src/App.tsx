@@ -21,13 +21,13 @@ import {
   unlockAudio,
 } from './lib/notifications';
 import type { AuthUser, Message } from './types';
-import type { CallState, CallSignal } from './components/call/CallModal';
+import IncomingCall from './components/call/IncomingCall';
+import CallModal, { type CallState, type CallSignal } from './components/call/CallModal';
 
 // Code-split heavy panes for instant initial page load
+// (IncomingCall & CallModal are eagerly imported so open tabs NEVER miss a call after a deploy!)
 const ChatWindow = lazy(() => import('./components/chat/ChatWindow'));
 const GroupChatWindow = lazy(() => import('./components/groups/GroupChatWindow'));
-const IncomingCall = lazy(() => import('./components/call/IncomingCall'));
-const CallModal = lazy(() => import('./components/call/CallModal'));
 const AdminPanel = lazy(() => import('./components/admin/AdminPanel'));
 
 class ErrorBoundary extends React.Component<
@@ -410,7 +410,7 @@ function InnerApp() {
         })
         .catch(() => {});
     };
-    const pollInterval = setInterval(pollSignals, 3000);
+    const pollInterval = setInterval(pollSignals, 2000);
     window.addEventListener('focus', pollSignals);
     document.addEventListener('visibilitychange', pollSignals);
     pollSignals();
@@ -515,46 +515,42 @@ function InnerApp() {
         </Suspense>
       )}
 
-      {/* Incoming call */}
+      {/* Incoming call (eagerly loaded — never dropped on chunk hash updates) */}
       <AnimatePresence>
         {incomingCall && !activeCall && (
-          <Suspense fallback={null}>
-            <IncomingCall
-              call={incomingCall}
-              onAccept={() => {
-                unlockAudio();
-                closeCallNotification();
-                setActiveCall(incomingCall);
-                setIncomingCall(null);
-              }}
-              onReject={() => {
-                closeCallNotification();
-                callsApi.signal({
-                  toUserId: incomingCall.remoteUser.id,
-                  type: 'call-reject',
-                  convId: incomingCall.convId,
-                  callType: incomingCall.type,
-                }).catch(() => {});
-                setIncomingCall(null);
-              }}
-            />
-          </Suspense>
+          <IncomingCall
+            call={incomingCall}
+            onAccept={() => {
+              unlockAudio();
+              closeCallNotification();
+              setActiveCall(incomingCall);
+              setIncomingCall(null);
+            }}
+            onReject={() => {
+              closeCallNotification();
+              callsApi.signal({
+                toUserId: incomingCall.remoteUser.id,
+                type: 'call-reject',
+                convId: incomingCall.convId,
+                callType: incomingCall.type,
+              }).catch(() => {});
+              setIncomingCall(null);
+            }}
+          />
         )}
       </AnimatePresence>
 
-      {/* Active call */}
+      {/* Active call (eagerly loaded) */}
       <AnimatePresence>
         {activeCall && (
-          <Suspense fallback={null}>
-            <CallModal
-              call={activeCall}
-              onClose={() => {
-                closeCallNotification();
-                setActiveCall(null);
-              }}
-              onSignalRef={callSignalRef}
-            />
-          </Suspense>
+          <CallModal
+            call={activeCall}
+            onClose={() => {
+              closeCallNotification();
+              setActiveCall(null);
+            }}
+            onSignalRef={callSignalRef}
+          />
         )}
       </AnimatePresence>
     </>
