@@ -8,9 +8,14 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('nnp_token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  const reqUrl = config.url ?? '';
+  const alreadyHasAuth = Boolean(config.headers?.Authorization || (config.headers as { get?: (k: string) => unknown })?.get?.('Authorization'));
+  // Never overwrite an explicit Authorization header (e.g., Admin Portal Bearer token!)
+  if (!alreadyHasAuth && !reqUrl.includes('/admin/')) {
+    const token = localStorage.getItem('nnp_token');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
   }
   return config;
 });
