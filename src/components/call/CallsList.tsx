@@ -78,7 +78,10 @@ export default function CallsList() {
     <div className="flex flex-col h-full">
       <div className="px-4 pt-5 pb-3">
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-base font-bold text-white">Calls</h2>
+          <div className="flex items-center gap-2.5">
+            <img src="/icons/icon-192.png" alt="NIRO" className="md:hidden w-7 h-7 rounded-lg object-cover flex-shrink-0" />
+            <h2 className="text-base font-bold text-white">Calls</h2>
+          </div>
           <button
             onClick={loadLogs}
             className="p-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-white/70"

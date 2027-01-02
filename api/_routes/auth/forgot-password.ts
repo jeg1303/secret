@@ -36,7 +36,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // Send via Resend if configured
     if (process.env.RESEND_API_KEY) {
       try {
-        const fromAddr = process.env.RESEND_FROM || 'NNP <onboarding@resend.dev>';
+        const fromAddr = process.env.RESEND_FROM || 'NIRO <onboarding@resend.dev>';
         const mailRes = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: {

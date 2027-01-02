@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ShieldCheck,
   Users,
   MessageSquare,
   Hash,
@@ -277,7 +276,7 @@ export default function AdminPanel({ onClose }: Props) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `nnp-users-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `niro-users-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success('Exported CSV!');
@@ -311,11 +310,9 @@ export default function AdminPanel({ onClose }: Props) {
           </button>
 
           <div className="flex items-center gap-3 mb-5">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
-              <ShieldCheck size={22} className="text-emerald-400" />
-            </div>
+            <img src="/icons/icon-192.png" alt="NIRO" className="w-11 h-11 rounded-2xl object-cover shadow-glow-sm flex-shrink-0" />
             <div>
-              <h1 className="text-lg font-bold text-white">Admin Portal</h1>
+              <h1 className="text-lg font-bold text-white">NIRO Admin</h1>
               <p className="text-xs text-white/45">Protected administrator access</p>
             </div>
           </div>
@@ -347,9 +344,10 @@ export default function AdminPanel({ onClose }: Props) {
           <button onClick={onClose} className="p-2 rounded-xl bg-white/10 hover:bg-white/15 text-white">
             <ArrowLeft size={18} />
           </button>
+          <img src="/icons/icon-192.png" alt="NIRO" className="w-8 h-8 rounded-xl object-cover flex-shrink-0" />
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-              <ShieldCheck size={17} className="text-emerald-400" /> Admin Panel
+            <h1 className="text-sm sm:text-base font-bold text-white flex items-center gap-1.5">
+              NIRO Admin
             </h1>
             <p className="text-[11px] text-white/45 truncate hidden sm:block">Block, suspend, announce, export & manage all accounts</p>
           </div>

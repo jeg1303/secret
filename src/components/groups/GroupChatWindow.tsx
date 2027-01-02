@@ -191,12 +191,14 @@ export default function GroupChatWindow() {
   if (!activeGroupId || !group) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center glass-chat text-white/40 min-h-0">
-        <div className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4"
-          style={{ background: 'rgba(99,102,241,0.15)', boxShadow: '0 0 24px rgba(99,102,241,0.2)' }}>
-          <Users size={32} className="text-brand-400" />
-        </div>
-        <p className="text-sm font-medium">Select a group</p>
-        <p className="text-xs mt-1">Choose from your groups on the left</p>
+        <img
+          src="/icons/icon-192.png"
+          alt="NIRO"
+          className="w-20 h-20 rounded-2xl object-cover mb-4 opacity-90 shadow-glow"
+        />
+        <p className="text-base font-bold text-gradient tracking-wide">NIRO</p>
+        <p className="text-sm font-medium text-white/70 mt-1">Select a group</p>
+        <p className="text-xs mt-1 text-white/40">Choose from your groups on the left</p>
       </div>
     );
   }

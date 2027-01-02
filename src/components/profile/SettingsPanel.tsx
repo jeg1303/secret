@@ -313,8 +313,13 @@ export default function SettingsPanel() {
             <div className="flex items-start gap-3 px-4 py-3">
               <Info size={18} className="text-white/40 flex-shrink-0 mt-0.5" />
               <div>
-                <div className="text-sm font-medium text-white">NIRO</div>
-                <div className="text-xs text-white/45 mt-0.5">Version 3.0.0</div>
+                <div className="flex items-center gap-2.5">
+                  <img src="/icons/icon-192.png" alt="NIRO" className="w-6 h-6 rounded-md object-cover flex-shrink-0" />
+                  <div>
+                    <div className="text-sm font-bold text-white">NIRO</div>
+                    <div className="text-xs text-white/45">Version 3.0.0</div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

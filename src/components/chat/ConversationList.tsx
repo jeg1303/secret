@@ -41,7 +41,15 @@ export default function ConversationList() {
     <div className="flex flex-col h-full">
       {/* Header */}
       <div className="px-4 pt-5 pb-3">
-        <h2 className="text-base font-bold text-white/90 mb-4">Messages</h2>
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2.5">
+            <img src="/icons/icon-192.png" alt="NIRO" className="md:hidden w-8 h-8 rounded-xl object-cover shadow-glow-sm flex-shrink-0" />
+            <h2 className="text-base font-bold text-white/90">
+              <span className="md:hidden text-gradient font-extrabold tracking-wide mr-1.5">NIRO</span>
+              Messages
+            </h2>
+          </div>
+        </div>
         <div className="relative">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/30" />
           <input
