@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, Paperclip, Send, Reply, Edit2, Trash2, X, Users, LogOut, UserPlus,
   ChevronDown, Image as ImageIcon, FileText, Download, BarChart3, Info, Pin, Star, Mic,
+  CalendarCheck, Gamepad2, PenTool,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
@@ -12,9 +13,13 @@ import { getPusher } from '../../lib/pusher';
 import Avatar from '../layout/Avatar';
 import NiroOrb from '../layout/NiroOrb';
 import Modal from '../layout/Modal';
+import { ShimmerRows } from '../layout/ShimmerRows';
 import VoiceNoteRecorder from '../chat/VoiceNoteRecorder';
 import VoiceNotePlayer from '../chat/VoiceNotePlayer';
 import SharedMediaDrawer from '../chat/SharedMediaDrawer';
+import DoodlePadModal from '../chat/DoodlePadModal';
+import ChatGamesModal from '../chat/ChatGamesModal';
+import GroupPlannerModal from './GroupPlannerModal';
 import GroupPollsPanel from './GroupPollsPanel';
 import { fileSize, formatMessageTime } from '../../lib/utils';
 import type { Message, Group, User } from '../../types';
@@ -32,6 +37,9 @@ export default function GroupChatWindow() {
   const [editingMsg, setEditingMsg] = useState<Message | null>(null);
   const [showMembers, setShowMembers] = useState(false);
   const [showPolls, setShowPolls] = useState(false);
+  const [showPlanner, setShowPlanner] = useState(false);
+  const [showGames, setShowGames] = useState(false);
+  const [showDoodle, setShowDoodle] = useState(false);
   const [showMedia, setShowMedia] = useState(false);
   const [pinnedMessage, setPinnedMessage] = useState<{ _id: string; content: string; type: string; fileName?: string } | null>(null);
   const [attachment, setAttachment] = useState<PreparedUpload | null>(null);
@@ -311,18 +319,26 @@ export default function GroupChatWindow() {
             {typingUsers.length > 0 ? `${typingUsers[0]} is typing…` : `${group.members.length} members`}
           </div>
         </div>
-        <div className="flex items-center gap-1.5 flex-shrink-0">
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <button onClick={() => setShowPlanner(true)} title="Tasks, Events & Split Bills"
+            className="glass-pill-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-emerald-400">
+            <CalendarCheck size={15} />
+          </button>
+          <button onClick={() => setShowGames(true)} title="Mini-Games"
+            className="glass-pill-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-pink-400">
+            <Gamepad2 size={15} />
+          </button>
           <button onClick={() => setShowPolls(true)} title="Group polls"
-            className="glass-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-brand-400">
-            <BarChart3 size={16} />
+            className="glass-pill-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-brand-400">
+            <BarChart3 size={15} />
           </button>
           <button onClick={() => setShowMedia(true)} title="Shared media"
-            className="glass-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-white/75">
+            className="hidden sm:flex glass-pill-btn w-9 h-9 rounded-full items-center justify-center text-white/75">
             <Info size={16} />
           </button>
           <button onClick={() => setShowMembers(true)} title="Members"
-            className="glass-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-white/75">
-            <Users size={16} />
+            className="glass-pill-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-white/75">
+            <Users size={15} />
           </button>
         </div>
       </div>
@@ -351,7 +367,7 @@ export default function GroupChatWindow() {
               className="text-xs text-brand-500 hover:underline">Load earlier</button>
           </div>
         )}
-        {loading && <div className="flex justify-center py-8"><Spinner /></div>}
+        {loading && <ShimmerRows count={5} />}
 
         {messages.map((msg, i) => {
           const isOwn = msg.sender === user?._id;
@@ -560,6 +576,10 @@ export default function GroupChatWindow() {
             className="p-2 rounded-full text-white/60 hover:text-brand-400 hover:bg-white/10 transition-colors flex-shrink-0">
             <ImageIcon size={17} />
           </button>
+          <button onClick={() => setShowDoodle(true)} title="Doodle Pad"
+            className="hidden sm:flex p-2 rounded-full text-white/60 hover:text-pink-400 hover:bg-white/10 transition-colors flex-shrink-0">
+            <PenTool size={16} />
+          </button>
           <textarea
             ref={inputRef}
             className="flex-1 resize-none bg-transparent border-0 focus:outline-none text-white placeholder:text-white/40 text-[16px] md:text-sm max-h-28 py-2 px-1.5 min-w-0"
@@ -610,6 +630,32 @@ export default function GroupChatWindow() {
       {showPolls && activeGroupId && (
         <GroupPollsPanel groupId={activeGroupId} onClose={() => setShowPolls(false)} />
       )}
+
+      {/* Group Planner (Tasks, RSVP Events & Split Bills) */}
+      {activeGroupId && (
+        <GroupPlannerModal open={showPlanner} onClose={() => setShowPlanner(false)} groupId={activeGroupId} memberCount={group.members.length} />
+      )}
+
+      {/* In-chat Mini-Games */}
+      {activeGroupId && (
+        <ChatGamesModal open={showGames} onClose={() => setShowGames(false)} chatId={activeGroupId} convType="group" />
+      )}
+
+      {/* Doodle Pad */}
+      <DoodlePadModal
+        open={showDoodle}
+        onClose={() => setShowDoodle(false)}
+        onSend={async (upload) => {
+          if (!activeGroupId) return;
+          setSending(true);
+          try {
+            const r = await groupsApi.sendMessage(activeGroupId, { file: upload.file, fileName: upload.fileName, fileType: upload.fileType });
+            shouldScrollRef.current = true;
+            setMessages((prev) => (prev.some((m) => m._id === r.data._id) ? prev : [...prev, r.data]));
+          } catch { toast.error('Doodle failed'); }
+          finally { setSending(false); }
+        }}
+      />
 
       {/* Shared Media drawer */}
       {showMedia && activeGroupId && (

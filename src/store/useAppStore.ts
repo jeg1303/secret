@@ -38,9 +38,27 @@ interface AppState {
   biometricCredId: string;
   setBiometric: (enabled: boolean, credId?: string) => void;
 
-  // Muted chats / groups
+  // Muted & Locked (Vault) chats / groups
   mutedIds: string[];
   toggleMuteChat: (id: string) => void;
+  lockedChatIds: string[];
+  toggleLockChat: (id: string) => void;
+
+  // Per-chat custom themes & UI density / font scale
+  chatThemes: Record<string, { accent?: string; wallpaper?: string; bubbleStyle?: 'glass' | 'pill' | 'flat' }>;
+  setChatTheme: (chatId: string, cfg: { accent?: string; wallpaper?: string; bubbleStyle?: 'glass' | 'pill' | 'flat' }) => void;
+  chatDensity: 'cozy' | 'compact';
+  setChatDensity: (d: 'cozy' | 'compact') => void;
+  fontScale: number;
+  setFontScale: (n: number) => void;
+
+  // Multi-account quick switch & custom friend ringtones
+  savedAccounts: { user: AuthUser; token: string }[];
+  saveAccount: (user: AuthUser, token: string) => void;
+  switchAccount: (userId: string) => void;
+  removeSavedAccount: (userId: string) => void;
+  friendRingtones: Record<string, string>;
+  setFriendRingtone: (friendId: string, tone: string) => void;
 
   // Notifications & Sounds
   notificationsEnabled: boolean;
@@ -142,6 +160,45 @@ export const useAppStore = create<AppState>()(
             ? s.mutedIds.filter((x) => x !== id)
             : [...s.mutedIds, id],
         })),
+      lockedChatIds: [],
+      toggleLockChat: (id) =>
+        set((s) => ({
+          lockedChatIds: s.lockedChatIds.includes(id)
+            ? s.lockedChatIds.filter((x) => x !== id)
+            : [...s.lockedChatIds, id],
+        })),
+
+      chatThemes: {},
+      setChatTheme: (chatId, cfg) =>
+        set((s) => ({
+          chatThemes: { ...s.chatThemes, [chatId]: { ...s.chatThemes[chatId], ...cfg } },
+        })),
+      chatDensity: 'cozy',
+      setChatDensity: (d) => set({ chatDensity: d }),
+      fontScale: 1,
+      setFontScale: (n) => set({ fontScale: Math.max(0.88, Math.min(1.22, n)) }),
+
+      savedAccounts: [],
+      saveAccount: (user, token) =>
+        set((s) => ({
+          savedAccounts: [
+            { user, token },
+            ...s.savedAccounts.filter((a) => a.user._id !== user._id),
+          ].slice(0, 4),
+        })),
+      switchAccount: (userId) =>
+        set((s) => {
+          const target = s.savedAccounts.find((a) => a.user._id === userId);
+          if (!target) return s;
+          localStorage.setItem('nnp_token', target.token);
+          localStorage.setItem('nnp_user', JSON.stringify(target.user));
+          return { user: target.user, token: target.token, activeConvId: null, activeGroupId: null, conversations: [], groups: [] };
+        }),
+      removeSavedAccount: (userId) =>
+        set((s) => ({ savedAccounts: s.savedAccounts.filter((a) => a.user._id !== userId) })),
+      friendRingtones: {},
+      setFriendRingtone: (friendId, tone) =>
+        set((s) => ({ friendRingtones: { ...s.friendRingtones, [friendId]: tone } })),
 
       notificationsEnabled: true,
       soundEnabled: true,
@@ -266,6 +323,12 @@ export const useAppStore = create<AppState>()(
         biometricEnabled: s.biometricEnabled,
         biometricCredId: s.biometricCredId,
         mutedIds: s.mutedIds,
+        lockedChatIds: s.lockedChatIds,
+        chatThemes: s.chatThemes,
+        chatDensity: s.chatDensity,
+        fontScale: s.fontScale,
+        savedAccounts: s.savedAccounts,
+        friendRingtones: s.friendRingtones,
         notificationsEnabled: s.notificationsEnabled,
         soundEnabled: s.soundEnabled,
       }),

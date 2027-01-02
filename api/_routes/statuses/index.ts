@@ -47,7 +47,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         s.song_id, s.song_title, s.song_url, s.created_at, s.expires_at,
         u.name AS user_name, u.user_id AS username, u.avatar AS user_avatar,
         (SELECT COUNT(*)::int FROM status_views sv WHERE sv.status_id = s.id) AS views_count,
-        EXISTS(SELECT 1 FROM status_views sv WHERE sv.status_id = s.id AND sv.viewer_id = ${me.id}) AS viewed_by_me
+        EXISTS(SELECT 1 FROM status_views sv WHERE sv.status_id = s.id AND sv.viewer_id = ${me.id}) AS viewed_by_me,
+        (SELECT COALESCE(json_agg(json_build_object('emoji', sr.emoji, 'userId', sr.user_id)), '[]'::json) FROM status_reactions sr WHERE sr.status_id = s.id) AS reactions
       FROM statuses s
       JOIN users u ON u.id = s.user_id
       WHERE s.user_id = ANY(${visibleIds}) AND s.expires_at > NOW()
@@ -81,6 +82,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         songUrl: r.song_url,
         viewsCount: Number(r.views_count || 0),
         viewedByMe: Boolean(r.viewed_by_me),
+        reactions: Array.isArray(r.reactions) ? r.reactions : [],
         createdAt: r.created_at,
         expiresAt: r.expires_at,
       };

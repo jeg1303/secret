@@ -43,6 +43,7 @@ export default function VoiceNotePlayer({ src = '', compact = false }: Props) {
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
+  const [speed, setSpeed] = useState(1);
 
   const bars = useMemo(() => buildBars(src || 'niro'), [src]);
 
@@ -89,6 +90,12 @@ export default function VoiceNotePlayer({ src = '', compact = false }: Props) {
         setPlaying(false);
       }
     }
+  }
+
+  function cycleSpeed() {
+    const next = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1;
+    setSpeed(next);
+    if (audioRef.current) audioRef.current.playbackRate = next;
   }
 
   function seek(idx: number) {
@@ -140,6 +147,14 @@ export default function VoiceNotePlayer({ src = '', compact = false }: Props) {
       <span className="text-[11px] font-mono text-white/80 tabular-nums pr-0.5 flex-shrink-0">
         {playing || currentTime > 0 ? fmt(currentTime) : fmt(duration)}
       </span>
+      <button
+        type="button"
+        onClick={cycleSpeed}
+        className="px-1.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[10px] font-bold text-white flex-shrink-0"
+        title="Playback speed"
+      >
+        {speed}x
+      </button>
     </div>
   );
 }

@@ -10,7 +10,7 @@ import Avatar from './components/layout/Avatar';
 import Spinner from './components/layout/Spinner';
 import AppLockScreen from './components/layout/AppLockScreen';
 import UserProfileModal from './components/profile/UserProfileModal';
-import { authApi, callsApi } from './lib/api';
+import api, { authApi, callsApi } from './lib/api';
 import { getPusher } from './lib/pusher';
 import { applyChatTheme } from './lib/themes';
 import {
@@ -244,7 +244,7 @@ function InnerApp() {
     }
   }, [pendingCall, setPendingCall]);
 
-  // Restore session
+  // Restore session & register device in Active Devices
   useEffect(() => {
     const storedToken = localStorage.getItem('nnp_token');
     if (storedToken && !user) {
@@ -256,6 +256,34 @@ function InnerApp() {
         });
     }
   }, []);
+
+  useEffect(() => {
+    if (!user || !token) return;
+    let sid = localStorage.getItem('niro_session_id');
+    if (!sid) {
+      sid = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+      localStorage.setItem('niro_session_id', sid);
+    }
+    const ua = navigator.userAgent || '';
+    const deviceLabel = /iPhone/i.test(ua)
+      ? 'iPhone'
+      : /iPad/i.test(ua)
+      ? 'iPad'
+      : /Android/i.test(ua)
+      ? 'Android Phone'
+      : /Windows/i.test(ua)
+      ? 'Windows PC'
+      : /Mac/i.test(ua)
+      ? 'Mac'
+      : 'Web Browser';
+    api.post('/sessions/ping', { sessionId: sid, deviceLabel }).catch((err) => {
+      if (err?.response?.data?.revoked) {
+        useAppStore.getState().clearAuth();
+      }
+    });
+    // Flush any due scheduled messages opportunistically
+    api.post('/scheduled/flush').catch(() => {});
+  }, [user, token]);
 
   // Listen for Service Worker notification clicks
   useEffect(() => {

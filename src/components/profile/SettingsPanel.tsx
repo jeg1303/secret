@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Sun, Moon, LogOut, Shield, Bell, BellOff, Volume2, VolumeX, Lock, Info,
   CheckCircle2, Smartphone, KeyRound, Trash2, Send, AlertTriangle, X, User,
-  Palette, EyeOff, Ban, Star, Fingerprint,
+  Palette, EyeOff, Ban, Star, Fingerprint, Download, Users, Laptop, Sliders,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../../store/useAppStore';
@@ -16,6 +16,7 @@ import {
 } from '../../lib/biometrics';
 import { disconnectPusher } from '../../lib/pusher';
 import Avatar from '../layout/Avatar';
+import GlassSheet from '../layout/GlassSheet';
 import {
   getNotificationPermission,
   isPushSubscribed,
@@ -44,6 +45,14 @@ export default function SettingsPanel() {
     biometricEnabled,
     biometricCredId,
     setBiometric,
+    chatDensity,
+    setChatDensity,
+    fontScale,
+    setFontScale,
+    savedAccounts,
+    saveAccount,
+    switchAccount,
+    removeSavedAccount,
     clearAuth,
     setActiveSection,
     setActiveConv,
@@ -70,6 +79,10 @@ export default function SettingsPanel() {
   const [blockedList, setBlockedList] = useState<{ _id: string; userId: string; name: string; avatar: string }[]>([]);
   const [showStarred, setShowStarred] = useState(false);
   const [starredList, setStarredList] = useState<{ _id: string; conversationId: string; convType: 'conversation' | 'group'; content: string; type: string; fileName?: string; senderName: string; createdAt: string }[]>([]);
+  const [showDevices, setShowDevices] = useState(false);
+  const [devices, setDevices] = useState<{ id: string; device_label: string; last_active_at: string }[]>([]);
+  const [showAccounts, setShowAccounts] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [privacyBusy, setPrivacyBusy] = useState(false);
 
   // Change password state
@@ -237,6 +250,45 @@ export default function SettingsPanel() {
       setStarredList(r.data.items || []);
     } catch {
       toast.error('Failed to load starred messages');
+    }
+  }
+
+  async function openDevicesModal() {
+    setShowDevices(true);
+    try {
+      const r = await api.get('/sessions');
+      setDevices(r.data.sessions || []);
+    } catch {
+      toast.error('Failed to load devices');
+    }
+  }
+
+  async function revokeDevice(id: string) {
+    try {
+      await api.delete(`/sessions/${id}`);
+      setDevices((prev) => prev.filter((d) => d.id !== id));
+      toast.success('Device signed out remotely');
+    } catch {
+      toast.error('Could not revoke device');
+    }
+  }
+
+  async function handleExportBackup() {
+    setExporting(true);
+    try {
+      const r = await api.get('/export');
+      const blob = new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `niro-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success('Chat backup exported!');
+    } catch {
+      toast.error('Backup export failed');
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -469,6 +521,40 @@ export default function SettingsPanel() {
             </button>
 
             <button
+              onClick={openDevicesModal}
+              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left"
+            >
+              <Laptop size={18} className="text-cyan-400" />
+              <div className="flex-1">
+                <div className="text-sm font-medium text-white">Active Devices</div>
+                <div className="text-xs text-white/45">View & remotely sign out sessions</div>
+              </div>
+            </button>
+
+            <button
+              onClick={() => setShowAccounts(true)}
+              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left"
+            >
+              <Users size={18} className="text-pink-400" />
+              <div className="flex-1">
+                <div className="text-sm font-medium text-white">Switch Account</div>
+                <div className="text-xs text-white/45">{savedAccounts.length} saved account(s) on this device</div>
+              </div>
+            </button>
+
+            <button
+              onClick={handleExportBackup}
+              disabled={exporting}
+              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left"
+            >
+              <Download size={18} className="text-emerald-400" />
+              <div className="flex-1">
+                <div className="text-sm font-medium text-white">Export Chat Backup (JSON)</div>
+                <div className="text-xs text-white/45">{exporting ? 'Preparing backup…' : 'Download messages, notes & profile'}</div>
+              </div>
+            </button>
+
+            <button
               onClick={() => setShowPwModal(true)}
               className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left"
             >
@@ -529,6 +615,32 @@ export default function SettingsPanel() {
             </div>
 
             <div>
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-white/70 mb-2">
+                <Sliders size={13} className="text-cyan-400" /> Display Density & Text Size ({Math.round(fontScale * 100)}%)
+              </div>
+              <div className="flex gap-1.5 mb-2.5">
+                {(['cozy', 'compact'] as const).map((d) => (
+                  <button
+                    key={d}
+                    onClick={() => setChatDensity(d)}
+                    className={`flex-1 py-1.5 rounded-full text-xs font-semibold capitalize border ${chatDensity === d ? 'border-brand-400 bg-brand-500/20 text-white' : 'border-white/10 text-white/60'}`}
+                  >
+                    {d}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="range"
+                min={0.9}
+                max={1.2}
+                step={0.05}
+                value={fontScale}
+                onChange={(e) => setFontScale(Number(e.target.value))}
+                className="w-full accent-violet-500"
+              />
+            </div>
+
+            <div>
               <div className="text-xs font-semibold text-white/70 mb-2">Chat Wallpaper</div>
               <div className="grid grid-cols-3 gap-2">
                 {CHAT_WALLPAPERS.map((wp) => (
@@ -577,7 +689,7 @@ export default function SettingsPanel() {
                   <img src="/icons/icon-192.png" alt="NIRO" className="w-6 h-6 rounded-md object-cover flex-shrink-0" />
                   <div>
                     <div className="text-sm font-bold text-white">NIRO</div>
-                    <div className="text-xs text-white/45">Version 4.0.0</div>
+                    <div className="text-xs text-white/45">Version 5.0.0 — Liquid Glass Edition</div>
                   </div>
                 </div>
               </div>
@@ -601,6 +713,60 @@ export default function SettingsPanel() {
           </div>
         </section>
       </div>
+
+      {/* Active Devices Sheet */}
+      <GlassSheet open={showDevices} onClose={() => setShowDevices(false)} title="Active Devices" subtitle="Revoke any session remotely">
+        <div className="p-4 space-y-2">
+          {devices.length === 0 ? (
+            <p className="text-center text-xs text-white/45 py-8">Current browser session active.</p>
+          ) : devices.map((d) => (
+            <div key={d.id} className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.05] border border-white/10">
+              <Laptop size={17} className="text-cyan-400 flex-shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-semibold text-white truncate">{d.device_label}</p>
+                <p className="text-[10px] text-white/45">Active {new Date(d.last_active_at).toLocaleString()}</p>
+              </div>
+              <button onClick={() => revokeDevice(d.id)} className="px-2.5 py-1 rounded-full bg-red-500/15 text-red-400 text-[10px] font-semibold">
+                Sign out
+              </button>
+            </div>
+          ))}
+        </div>
+      </GlassSheet>
+
+      {/* Multi-Account Quick Switch Sheet */}
+      <GlassSheet open={showAccounts} onClose={() => setShowAccounts(false)} title="Switch Account">
+        <div className="p-4 space-y-2.5">
+          {user && token && (
+            <button
+              onClick={() => { saveAccount(user, token); toast.success('Current account saved for quick switching!'); }}
+              className="w-full btn-primary text-xs py-2.5"
+            >
+              Save @{user.userId} for Quick Switch
+            </button>
+          )}
+          {savedAccounts.map((acc) => (
+            <div key={acc.user._id} className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-white/[0.05] border border-white/10">
+              <Avatar name={acc.user.name} avatar={acc.user.avatar} id={acc.user._id} size="xs" />
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-semibold text-white truncate">{acc.user.name}</p>
+                <p className="text-[10px] text-brand-400">@{acc.user.userId}</p>
+              </div>
+              {acc.user._id !== user?._id ? (
+                <button
+                  onClick={() => { switchAccount(acc.user._id); setShowAccounts(false); toast.success(`Switched to @${acc.user.userId}`); }}
+                  className="px-2.5 py-1 rounded-full bg-brand-600 text-white text-[10px] font-semibold"
+                >
+                  Switch
+                </button>
+              ) : (
+                <span className="text-[10px] text-emerald-400 font-semibold px-2">Active</span>
+              )}
+              <button onClick={() => removeSavedAccount(acc.user._id)} className="text-white/40 hover:text-red-400 p-1"><X size={13} /></button>
+            </div>
+          ))}
+        </div>
+      </GlassSheet>
 
       {/* App Lock 4-digit PIN Modal */}
       {showPinModal && (

@@ -1,12 +1,21 @@
 import React, { useState, useRef } from 'react';
-import { Copy, Check, Edit3, Camera, Save, X, AtSign } from 'lucide-react';
+import { Copy, Check, Edit3, Camera, Save, X, AtSign, Music, Sparkles, Bell } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../../store/useAppStore';
 import { getErrorMessage, usersApi } from '../../lib/api';
 import { prepareFileForUpload } from '../../lib/fileUpload';
+import { STATUS_SONGS } from '../../lib/statusSongs';
 import Avatar from '../layout/Avatar';
 import Spinner from '../layout/Spinner';
 import type { AuthUser } from '../../types';
+
+const FRAMES = [
+  { id: 'none', label: 'None', css: '' },
+  { id: 'aurora', label: 'Aurora', css: 'bg-gradient-to-tr from-cyan-400 via-violet-500 to-pink-400 p-1' },
+  { id: 'gold', label: 'Gold', css: 'bg-gradient-to-tr from-amber-300 via-yellow-500 to-orange-500 p-1' },
+  { id: 'cyber', label: 'Emerald', css: 'bg-gradient-to-tr from-emerald-400 to-teal-500 p-1' },
+];
+const MOOD_EMOJIS = ['🎧', '📚', '💼', '☕', '🚀', '😎', '💤', '🎮', '❤️', ''];
 
 export default function ProfilePanel() {
   const { user, setAuth, token } = useAppStore();
@@ -14,6 +23,11 @@ export default function ProfilePanel() {
   const [name, setName] = useState(user?.name ?? '');
   const [username, setUsername] = useState(user?.userId ?? '');
   const [bio, setBio] = useState(user?.bio ?? '');
+  const [moodEmoji, setMoodEmoji] = useState(user?.moodEmoji ?? '');
+  const [moodText, setMoodText] = useState(user?.moodText ?? '');
+  const [anthemSongId, setAnthemSongId] = useState(user?.anthemSongId ?? '');
+  const [avatarFrame, setAvatarFrame] = useState(user?.avatarFrame ?? 'none');
+  const [customRingtone, setCustomRingtone] = useState(user?.customRingtone ?? 'default');
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -21,10 +35,17 @@ export default function ProfilePanel() {
   async function handleSave() {
     setSaving(true);
     try {
+      const chosenSong = STATUS_SONGS.find((s) => s.id === anthemSongId);
       const r = await usersApi.updateProfileJson({
         name: name.trim(),
         username: username.trim().replace(/^@+/, '').toLowerCase(),
         bio: bio.trim(),
+        moodEmoji,
+        moodText: moodText.trim(),
+        anthemSongId,
+        anthemTitle: chosenSong ? `${chosenSong.title} • ${chosenSong.artist}` : '',
+        avatarFrame,
+        customRingtone,
       });
       const updated = { ...user, ...r.data } as AuthUser;
       setAuth(updated, token!);
@@ -74,7 +95,9 @@ export default function ProfilePanel() {
         {/* Avatar section */}
         <div className="flex flex-col items-center pt-3">
           <div className="relative">
-            <Avatar name={user.name} avatar={user.avatar} id={user._id} size="xl" />
+            <div className={`rounded-full ${FRAMES.find((f) => f.id === (user.avatarFrame || 'none'))?.css || ''}`}>
+              <Avatar name={user.name} avatar={user.avatar} id={user._id} size="xl" />
+            </div>
             <button
               onClick={() => fileRef.current?.click()}
               className="absolute bottom-1 right-1 w-8 h-8 bg-brand-500 text-white rounded-full flex items-center justify-center shadow-glow-sm hover:bg-brand-600 transition-colors"
@@ -85,6 +108,16 @@ export default function ProfilePanel() {
           </div>
           <h3 className="mt-3 text-lg font-bold text-white">{user.name}</h3>
           <p className="text-xs font-mono text-brand-400">@{user.userId}</p>
+          {(user.moodEmoji || user.moodText) && (
+            <span className="mt-1.5 px-3 py-1 rounded-full glass-pill-btn text-xs text-white/85 flex items-center gap-1">
+              <span>{user.moodEmoji}</span> {user.moodText}
+            </span>
+          )}
+          {user.anthemTitle && (
+            <span className="mt-1 text-[11px] text-brand-400 flex items-center gap-1">
+              <Music size={11} /> {user.anthemTitle}
+            </span>
+          )}
           {user.bio && (
             <p className="text-sm text-white/55 text-center mt-1 max-w-[220px]">{user.bio}</p>
           )}
@@ -136,8 +169,63 @@ export default function ProfilePanel() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-white/45 uppercase tracking-wide mb-1">Bio</label>
-              <textarea className="input resize-none" rows={3} value={bio} onChange={(e) => setBio(e.target.value)}
+              <textarea className="input resize-none" rows={2} value={bio} onChange={(e) => setBio(e.target.value)}
                 placeholder="Tell friends a bit about yourself…" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-white/45 uppercase tracking-wide mb-1">Mood Badge</label>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {MOOD_EMOJIS.map((em) => (
+                  <button
+                    key={em || 'none'}
+                    type="button"
+                    onClick={() => setMoodEmoji(em)}
+                    className={`w-8 h-8 rounded-full text-sm border ${moodEmoji === em ? 'border-brand-400 bg-brand-500/20' : 'border-white/10 bg-white/5'}`}
+                  >
+                    {em || '×'}
+                  </button>
+                ))}
+              </div>
+              <input className="input py-2 text-xs" placeholder="Status mood (e.g. Studying, Free to call)" value={moodText} onChange={(e) => setMoodText(e.target.value)} maxLength={40} />
+            </div>
+            <div>
+              <label className="flex items-center gap-1 text-xs font-semibold text-white/45 uppercase tracking-wide mb-1">
+                <Sparkles size={11} /> Avatar Frame
+              </label>
+              <div className="flex gap-1.5">
+                {FRAMES.map((fr) => (
+                  <button
+                    key={fr.id}
+                    type="button"
+                    onClick={() => setAvatarFrame(fr.id)}
+                    className={`flex-1 py-1.5 rounded-xl text-[11px] font-semibold border ${avatarFrame === fr.id ? 'border-brand-400 bg-brand-500/20 text-white' : 'border-white/10 text-white/60'}`}
+                  >
+                    {fr.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="flex items-center gap-1 text-xs font-semibold text-white/45 uppercase tracking-wide mb-1">
+                <Music size={11} /> Profile Music Anthem
+              </label>
+              <select className="input py-2 text-xs" value={anthemSongId} onChange={(e) => setAnthemSongId(e.target.value)}>
+                <option value="">None</option>
+                {STATUS_SONGS.map((s) => (
+                  <option key={s.id} value={s.id}>{s.emoji} {s.title} — {s.artist}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="flex items-center gap-1 text-xs font-semibold text-white/45 uppercase tracking-wide mb-1">
+                <Bell size={11} /> Call Ringtone
+              </label>
+              <select className="input py-2 text-xs" value={customRingtone} onChange={(e) => setCustomRingtone(e.target.value)}>
+                <option value="default">Classic NIRO Chime</option>
+                <option value="soft">Soft Bell</option>
+                <option value="pulse">Synth Pulse</option>
+                <option value="retro">Retro Ring</option>
+              </select>
             </div>
             <div className="flex gap-2">
               <button onClick={() => { setEditing(false); setName(user.name); setUsername(user.userId); setBio(user.bio ?? ''); }}

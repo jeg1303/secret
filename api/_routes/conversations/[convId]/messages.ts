@@ -102,6 +102,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!content) return res.status(400).json({ error: 'Content is required' });
     }
 
+    const isViewOnce = Boolean(req.body?.isViewOnce);
+    const metaJson = req.body?.meta ? req.body.meta : null;
+
     const { data: msg, error } = await db
       .from('messages')
       .insert({
@@ -116,6 +119,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         reply_to_id:     replyToId,
         reactions:       JSON.stringify([]),
         status:          'sent',
+        is_view_once:    isViewOnce,
+        meta_json:       metaJson ? JSON.stringify(metaJson) : null,
       })
       .select('*')
       .single();
@@ -173,6 +178,10 @@ function formatMessage(m: Record<string, unknown>) {
   if (typeof reactions === 'string') {
     try { reactions = JSON.parse(reactions); } catch { reactions = []; }
   }
+  let meta = m.meta_json ?? null;
+  if (typeof meta === 'string') {
+    try { meta = JSON.parse(meta); } catch { meta = null; }
+  }
   return {
     _id:            m.id,
     conversationId: m.conversation_id,
@@ -186,6 +195,8 @@ function formatMessage(m: Record<string, unknown>) {
     status:         m.status,
     edited:         m.edited,
     deleted:        m.deleted,
+    isViewOnce:     Boolean(m.is_view_once),
+    meta,
     createdAt:      m.created_at,
     updatedAt:      m.updated_at,
   };

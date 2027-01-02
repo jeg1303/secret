@@ -501,19 +501,47 @@ export default function StatusPanel() {
             )}
           </div>
 
-          {/* Bottom song pill + view count */}
+          {/* Story Reactions + Reply bar (Feature #14!) */}
+          {!activeGroup.isMine && (
+            <div className="px-4 pt-2 flex items-center justify-center gap-2">
+              {['❤️', '😂', '🔥', '😮', '👏'].map((em) => (
+                <button
+                  key={em}
+                  onClick={async () => {
+                    try {
+                      await api.post(`/statuses/${activeItem._id}/react`, { emoji: em });
+                      navigator.vibrate?.(10);
+                      toast.success(`Reacted ${em}`);
+                    } catch {}
+                  }}
+                  className="w-10 h-10 rounded-full bg-black/45 hover:bg-white/25 text-lg active:scale-90 transition-transform"
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Bottom song pill + view count + reaction summary */}
           <div className="px-4 pt-3 flex items-center justify-between gap-3">
             {activeItem.songTitle ? (
-              <div className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-black/45 backdrop-blur-sm text-xs font-medium text-white max-w-[75%]">
+              <div className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-black/45 backdrop-blur-sm text-xs font-medium text-white max-w-[72%]">
                 <Music size={14} className="text-cyan-300 animate-pulse flex-shrink-0" />
                 <span className="truncate">{activeItem.songTitle}</span>
               </div>
             ) : <div />}
-            {activeGroup.isMine && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/45 text-xs text-white/85">
-                <Eye size={13} /> {activeItem.viewsCount}
-              </div>
-            )}
+            <div className="flex items-center gap-2">
+              {activeItem.reactions && activeItem.reactions.length > 0 && (
+                <span className="px-2.5 py-1 rounded-full bg-black/45 text-xs">
+                  {activeItem.reactions.slice(0, 3).map((r) => r.emoji).join('')} {activeItem.reactions.length}
+                </span>
+              )}
+              {activeGroup.isMine && (
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/45 text-xs text-white/85">
+                  <Eye size={13} /> {activeItem.viewsCount}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

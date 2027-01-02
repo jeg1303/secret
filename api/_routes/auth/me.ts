@@ -11,7 +11,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const db = getDB();
   const { data: user, error } = await db
     .from('users')
-    .select('id, user_id, name, email, bio, avatar, is_online, last_seen, hide_online, hide_read_receipts')
+    .select('id, user_id, name, email, bio, avatar, is_online, last_seen, hide_online, hide_read_receipts, mood_emoji, mood_text, anthem_title, anthem_song_id, avatar_frame, custom_ringtone')
     .eq('id', me.id)
     .single();
 
@@ -28,5 +28,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     lastSeen:         user.last_seen,
     hideOnline:       Boolean((user as any).hide_online),
     hideReadReceipts: Boolean((user as any).hide_read_receipts),
+    moodEmoji:        (user as any).mood_emoji || '',
+    moodText:         (user as any).mood_text || '',
+    anthemTitle:      (user as any).anthem_title || '',
+    anthemSongId:     (user as any).anthem_song_id || '',
+    avatarFrame:      (user as any).avatar_frame || 'none',
+    customRingtone:   (user as any).custom_ringtone || 'default',
   });
 }

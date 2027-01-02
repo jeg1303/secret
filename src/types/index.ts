@@ -15,6 +15,12 @@ export interface AuthUser extends User {
   token: string;
   hideOnline?: boolean;
   hideReadReceipts?: boolean;
+  moodEmoji?: string;
+  moodText?: string;
+  anthemTitle?: string;
+  anthemSongId?: string;
+  avatarFrame?: string;
+  customRingtone?: string;
 }
 
 export interface FriendRequest {
@@ -44,6 +50,8 @@ export interface Message {
   status: 'sent' | 'delivered' | 'seen';
   edited: boolean;
   deleted: boolean;
+  isViewOnce?: boolean;
+  meta?: Record<string, unknown> | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -94,6 +102,7 @@ export interface StatusItem {
   songUrl: string;
   viewsCount: number;
   viewedByMe: boolean;
+  reactions?: { emoji: string; userId: string }[];
   createdAt: string;
   expiresAt: string;
 }

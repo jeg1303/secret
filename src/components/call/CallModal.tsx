@@ -137,6 +137,48 @@ export default function CallModal({ call, onClose, onSignalRef }: Props) {
   const [micError, setMicError] = useState<string | null>(null);
   const [signalQuality, setSignalQuality] = useState<'good' | 'fair' | 'poor'>('good');
   const [rttMs, setRttMs] = useState<number | null>(null);
+  const [floatingReactions, setFloatingReactions] = useState<{ id: number; emoji: string }[]>([]);
+  const [captionsOn, setCaptionsOn] = useState(false);
+  const [captionText, setCaptionText] = useState('');
+  const recognitionRef = useRef<any>(null);
+
+  function spawnReaction(emoji: string) {
+    const id = Date.now() + Math.random();
+    setFloatingReactions((prev) => [...prev, { id, emoji }]);
+    navigator.vibrate?.(10);
+    setTimeout(() => setFloatingReactions((prev) => prev.filter((r) => r.id !== id)), 1800);
+    callsApi.signal({
+      toUserId: call.remoteUser.id,
+      type: 'call-reaction',
+      payload: { emoji },
+      convId: call.convId,
+      callType: call.type,
+    }).catch(() => {});
+  }
+
+  function toggleCaptions() {
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) {
+      toast.error('Live captions require Chrome/Edge/Safari Speech API');
+      return;
+    }
+    if (captionsOn) {
+      recognitionRef.current?.stop?.();
+      setCaptionsOn(false);
+      setCaptionText('');
+      return;
+    }
+    const rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = (e: any) => {
+      const last = e.results[e.results.length - 1];
+      setCaptionText(last[0]?.transcript || '');
+    };
+    rec.start();
+    recognitionRef.current = rec;
+    setCaptionsOn(true);
+  }
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -276,6 +318,8 @@ export default function CallModal({ call, onClose, onSignalRef }: Props) {
     if (meterRafRef.current) { cancelAnimationFrame(meterRafRef.current); meterRafRef.current = null; }
     meterCtxRef.current?.close().catch(() => {});
     meterCtxRef.current = null;
+    recognitionRef.current?.stop?.();
+    recognitionRef.current = null;
     screenStreamRef.current?.getTracks().forEach((t) => t.stop());
     screenStreamRef.current = null;
     localStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -399,6 +443,13 @@ export default function CallModal({ call, onClose, onSignalRef }: Props) {
       if (sig.type === 'call-busy') {
         toast(`${call.remoteUser.name} is on another call`, { icon: '📞' });
         finishCall('busy', false);
+        return;
+      }
+      if (sig.type === 'call-reaction' && (sig.payload as any)?.emoji) {
+        const em = String((sig.payload as any).emoji);
+        const id = Date.now() + Math.random();
+        setFloatingReactions((prev) => [...prev, { id, emoji: em }]);
+        setTimeout(() => setFloatingReactions((prev) => prev.filter((r) => r.id !== id)), 1800);
         return;
       }
       if (sig.type === 'call-end') {
@@ -860,6 +911,52 @@ export default function CallModal({ call, onClose, onSignalRef }: Props) {
                   </motion.div>
                 )}
               </AnimatePresence>
+
+              {/* Floating in-call emoji reactions */}
+              <div className="pointer-events-none fixed inset-x-0 bottom-28 flex justify-center gap-3 z-[210]">
+                <AnimatePresence>
+                  {floatingReactions.map((r) => (
+                    <motion.span
+                      key={r.id}
+                      initial={{ y: 20, opacity: 1, scale: 0.7 }}
+                      animate={{ y: -140, opacity: 0, scale: 1.5 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 1.6 }}
+                      className="text-4xl"
+                    >
+                      {r.emoji}
+                    </motion.span>
+                  ))}
+                </AnimatePresence>
+              </div>
+
+              {/* Live Captions bar */}
+              {captionsOn && captionText && (
+                <div className="mb-2 px-4 py-2 rounded-2xl bg-black/70 border border-white/15 text-xs text-white text-center flex-shrink-0">
+                  {captionText}
+                </div>
+              )}
+
+              {/* Quick in-call reactions & live captions toggle */}
+              {status === 'connected' && (
+                <div className="flex items-center justify-center gap-1.5 mb-2 flex-shrink-0">
+                  {['❤️', '😂', '🔥', '👏'].map((em) => (
+                    <button
+                      key={em}
+                      onClick={() => spawnReaction(em)}
+                      className="w-9 h-9 rounded-full glass-pill text-base hover:scale-110 active:scale-90 transition-transform"
+                    >
+                      {em}
+                    </button>
+                  ))}
+                  <button
+                    onClick={toggleCaptions}
+                    className={`px-3 h-9 rounded-full glass-pill text-[11px] font-semibold ${captionsOn ? 'text-cyan-300 border-cyan-400/50' : 'text-white/75'}`}
+                  >
+                    CC
+                  </button>
+                </div>
+              )}
 
               {/* Controls bar */}
               <div className="glass-strong rounded-3xl p-3 flex-shrink-0">

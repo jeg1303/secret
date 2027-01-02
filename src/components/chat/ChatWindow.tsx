@@ -3,18 +3,26 @@ import {
   ArrowLeft, Search, Phone, Video, Paperclip, FileText, Download,
   Send, Smile, Reply, Edit2, Trash2, X, ChevronDown, Image as ImageIcon,
   PhoneIncoming, PhoneOutgoing, PhoneMissed, Pin, Star, Forward, Info,
-  BellOff, Clock, Mic,
+  BellOff, Clock, Plus, Flame, CalendarClock, Globe, MapPin, Gamepad2,
+  Palette, PenTool, Lock, Sparkles, Tv,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../../store/useAppStore';
 import api, { conversationsApi, groupsApi, callsApi, getErrorMessage } from '../../lib/api';
 import { getPusher } from '../../lib/pusher';
+import { CHAT_ACCENTS, CHAT_WALLPAPERS } from '../../lib/themes';
 import Avatar from '../layout/Avatar';
 import NiroOrb from '../layout/NiroOrb';
+import GlassSheet from '../layout/GlassSheet';
+import { ShimmerRows } from '../layout/ShimmerRows';
 import VoiceNoteRecorder from './VoiceNoteRecorder';
 import VoiceNotePlayer from './VoiceNotePlayer';
 import SharedMediaDrawer from './SharedMediaDrawer';
+import DoodlePadModal from './DoodlePadModal';
+import StickerGifDrawer from './StickerGifDrawer';
+import ChatGamesModal from './ChatGamesModal';
+import LinkPreviewCard, { extractFirstUrl } from './LinkPreviewCard';
 import { fileSize, formatMessageTime } from '../../lib/utils';
 import {
   formatCallDuration,
@@ -33,6 +41,7 @@ export default function ChatWindow() {
   const {
     user, activeConvId, conversations, groups, updateConversation, setMobilePanel,
     setActiveConv, setActiveSection, setPendingCall, openUserProfile, mutedIds,
+    lockedChatIds, toggleLockChat, chatThemes, setChatTheme, chatDensity, fontScale, theme,
   } = useAppStore();
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
@@ -58,6 +67,18 @@ export default function ChatWindow() {
   const [disappearHours, setDisappearHours] = useState(0);
   const [forwardMsg, setForwardMsg] = useState<Message | null>(null);
   const [starredIds, setStarredIds] = useState<Set<string>>(new Set());
+  const [showTools, setShowTools] = useState(false);
+  const [showDoodle, setShowDoodle] = useState(false);
+  const [showStickers, setShowStickers] = useState(false);
+  const [showGames, setShowGames] = useState(false);
+  const [showSchedule, setShowSchedule] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState('');
+  const [showChatTheme, setShowChatTheme] = useState(false);
+  const [viewOnce, setViewOnce] = useState(false);
+  const [unseenWhileScrolled, setUnseenWhileScrolled] = useState(0);
+  const [translations, setTranslations] = useState<Record<string, string>>({});
+  const swipeStartRef = useRef<number | null>(null);
+  const lastTapRef = useRef<{ id: string; t: number }>({ id: '', t: 0 });
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -117,6 +138,7 @@ export default function ChatWindow() {
         const el = listRef.current;
         const nearBottom = !el || (el.scrollHeight - el.scrollTop - el.clientHeight < 120);
         if (nearBottom) shouldScrollRef.current = true;
+        else setUnseenWhileScrolled((n) => n + 1);
         return [...prev, msg];
       });
       conversationsApi.markSeen(activeConvId).catch(() => {});
@@ -176,7 +198,9 @@ export default function ChatWindow() {
 
   function handleScroll(e: React.UIEvent<HTMLDivElement>) {
     const el = e.currentTarget;
-    setShowScrollBtn(el.scrollHeight - el.scrollTop - el.clientHeight > 200);
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollBtn(dist > 200);
+    if (dist < 100 && unseenWhileScrolled > 0) setUnseenWhileScrolled(0);
     if (el.scrollTop < 80 && hasMore && !loadingMoreRef.current) loadMore();
   }
 
@@ -207,10 +231,12 @@ export default function ChatWindow() {
             fileType: attachment.fileType,
             content,
             replyTo: replyTo?._id,
+            isViewOnce: viewOnce,
           }
         : { content, replyTo: replyTo?._id };
       const r = await conversationsApi.sendMessage(activeConvId, payload);
       shouldScrollRef.current = true;
+      navigator.vibrate?.(8);
       setMessages((prev) => {
         if (prev.some((m) => m._id === r.data._id)) return prev;
         return [...prev, r.data];
@@ -218,6 +244,7 @@ export default function ChatWindow() {
       updateConversation({ ...conv!, lastMessage: r.data });
       setText('');
       setAttachment(null);
+      setViewOnce(false);
       setReplyTo(null);
       if (inputRef.current) inputRef.current.style.height = 'auto';
     } catch (err) {
@@ -349,6 +376,107 @@ export default function ChatWindow() {
     }
   }
 
+  async function handleTranslate(msg: Message) {
+    if (!msg.content) return;
+    try {
+      const r = await api.post('/translate', { text: msg.content, to: 'en' });
+      setTranslations((prev) => ({ ...prev, [msg._id]: r.data.translated }));
+    } catch {
+      toast.error('Translation failed');
+    }
+    setContextMenu(null);
+  }
+
+  async function openViewOnce(msg: Message) {
+    try {
+      const r = await api.post(`/messages/${msg._id}/view-once`);
+      setLightboxUrl({ url: r.data.fileUrl, name: r.data.fileName || 'View once' });
+      toast('Opened once — media will vanish', { icon: '🔥' });
+      if (msg.sender !== user?._id) {
+        setMessages((prev) => prev.map((m) => (m._id === msg._id ? { ...m, fileUrl: '', content: '🔥 View-once media opened' } : m)));
+      }
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Already opened or expired'));
+    }
+  }
+
+  async function handleScheduleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeConvId || !text.trim() || !scheduleAt) return;
+    try {
+      await api.post('/scheduled', {
+        convId: activeConvId,
+        convType: 'conversation',
+        content: text.trim(),
+        sendAt: new Date(scheduleAt).toISOString(),
+      });
+      toast.success(`Scheduled for ${new Date(scheduleAt).toLocaleString()}`);
+      setText('');
+      setScheduleAt('');
+      setShowSchedule(false);
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Schedule failed'));
+    }
+  }
+
+  function shareLocation() {
+    setShowTools(false);
+    if (!navigator.geolocation) {
+      toast.error('Geolocation is not supported on this device');
+      return;
+    }
+    toast.loading('Getting your location…', { id: 'loc' });
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        toast.dismiss('loc');
+        const { latitude, longitude } = pos.coords;
+        const mapsUrl = `https://maps.google.com/?q=${latitude.toFixed(5)},${longitude.toFixed(5)}`;
+        if (!activeConvId) return;
+        const r = await conversationsApi.sendMessage(activeConvId, {
+          content: `📍 My Location: ${mapsUrl}`,
+        });
+        shouldScrollRef.current = true;
+        setMessages((prev) => (prev.some((m) => m._id === r.data._id) ? prev : [...prev, r.data]));
+        toast.success('Location pin shared!');
+      },
+      () => {
+        toast.dismiss('loc');
+        toast.error('Allow location permission to share a pin');
+      }
+    );
+  }
+
+  function shareWatchTogether() {
+    setShowTools(false);
+    const url = window.prompt('Paste a YouTube or video URL to watch together:');
+    if (!url || !activeConvId) return;
+    conversationsApi.sendMessage(activeConvId, { content: `🎬 Watch Together: ${url.trim()}` })
+      .then((r) => {
+        shouldScrollRef.current = true;
+        setMessages((prev) => (prev.some((m) => m._id === r.data._id) ? prev : [...prev, r.data]));
+      })
+      .catch(() => toast.error('Could not share link'));
+  }
+
+  async function sendDirectText(val: string) {
+    if (!activeConvId || !val.trim()) return;
+    const r = await conversationsApi.sendMessage(activeConvId, { content: val.trim() });
+    shouldScrollRef.current = true;
+    setMessages((prev) => (prev.some((m) => m._id === r.data._id) ? prev : [...prev, r.data]));
+    if (conv) updateConversation({ ...conv, lastMessage: r.data });
+  }
+
+  function handleBubbleDoubleTap(msg: Message) {
+    const now = Date.now();
+    if (lastTapRef.current.id === msg._id && now - lastTapRef.current.t < 290) {
+      navigator.vibrate?.(12);
+      handleReact(msg._id, '❤️');
+      lastTapRef.current = { id: '', t: 0 };
+    } else {
+      lastTapRef.current = { id: msg._id, t: now };
+    }
+  }
+
   async function handleReact(msgId: string, emoji: string) {
     if (!activeConvId) return;
     try {
@@ -454,9 +582,18 @@ export default function ChatWindow() {
     );
   }
 
+  const perChat = activeConvId ? chatThemes[activeConvId] : undefined;
+  const perChatWp = perChat?.wallpaper ? CHAT_WALLPAPERS.find((w) => w.id === perChat.wallpaper) : undefined;
+  const perChatAccent = perChat?.accent ? CHAT_ACCENTS.find((a) => a.id === perChat.accent) : undefined;
+  const customBgStyle: React.CSSProperties | undefined = perChatWp
+    ? { background: theme === 'dark' ? perChatWp.cssDark : perChatWp.cssLight, backgroundSize: perChatWp.id === 'grid' ? '22px 22px' : 'cover' }
+    : undefined;
+  const isLockedChat = activeConvId ? lockedChatIds.includes(activeConvId) : false;
+
   return (
     <div
       className="flex-1 flex flex-col min-h-0 glass-chat relative"
+      style={customBgStyle}
       onClick={() => setContextMenu(null)}
       onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
       onDragLeave={() => setDragging(false)}
@@ -509,16 +646,21 @@ export default function ChatWindow() {
             </div>
           </button>
         )}
-        <div className="flex items-center gap-1.5 flex-shrink-0">
+        <div className="flex items-center gap-1 flex-shrink-0">
           <button onClick={() => startCall('voice')}
             title="Voice call"
-            className="glass-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-emerald-400">
-            <Phone size={16} />
+            className="glass-pill-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-emerald-400">
+            <Phone size={15} />
           </button>
           <button onClick={() => startCall('video')}
             title="Video call"
-            className="glass-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-brand-400">
-            <Video size={16} />
+            className="glass-pill-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-brand-400">
+            <Video size={15} />
+          </button>
+          <button onClick={() => setShowGames(true)}
+            title="Mini-Games"
+            className="glass-pill-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-pink-400">
+            <Gamepad2 size={15} />
           </button>
           <button onClick={() => { setShowSearch((v) => !v); setSearchQ(''); setSearchResults([]); }}
             title="Search chat"
@@ -527,8 +669,8 @@ export default function ChatWindow() {
           </button>
           <button onClick={() => setShowMedia(true)}
             title="Shared media & info"
-            className="glass-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-white/75">
-            <Info size={16} />
+            className="glass-pill-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-white/75">
+            <Info size={15} />
           </button>
         </div>
       </div>
@@ -587,7 +729,8 @@ export default function ChatWindow() {
       {/* Messages */}
       <div
         ref={listRef}
-        className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-2"
+        className={`flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-4 py-4 ${chatDensity === 'compact' ? 'space-y-1' : 'space-y-2'}`}
+        style={{ fontSize: `${fontScale}rem` }}
         onScroll={handleScroll}
       >
         {hasMore && (
@@ -595,7 +738,7 @@ export default function ChatWindow() {
             <button onClick={loadMore} className="text-xs text-brand-500 hover:underline">Load earlier messages</button>
           </div>
         )}
-        {loading && <div className="flex justify-center py-8"><Spinner /></div>}
+        {loading && <ShimmerRows count={6} />}
 
         {messages.map((msg, i) => {
           const isOwn = msg.sender === user?._id;
@@ -607,8 +750,8 @@ export default function ChatWindow() {
           return (
             <React.Fragment key={msg._id}>
               {showDate && (
-                <div className="flex justify-center my-4">
-                  <span className="text-[11px] text-white/50 font-medium px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.08]">
+                <div className="sticky top-1 z-10 flex justify-center my-3 pointer-events-none">
+                  <span className="text-[10px] text-white/65 font-semibold px-3 py-1 rounded-full glass-pill">
                     {formatDatePill(msg.createdAt)}
                   </span>
                 </div>
@@ -667,12 +810,44 @@ export default function ChatWindow() {
                       className={`${
                         msg.type === 'file' && isAudioFile(msg.fileName) && !msg.deleted
                           ? ''
-                          : `${isOwn ? 'message-bubble-out' : 'message-bubble-in'} ${msg.type === 'image' && !msg.deleted ? 'p-1.5' : ''}`
+                          : `${isOwn ? 'message-bubble-out' : 'message-bubble-in'} ${msg.type === 'image' && !msg.deleted && !msg.isViewOnce ? 'p-1.5' : ''}`
                       } relative`}
+                      style={
+                        isOwn && perChatAccent && !(msg.type === 'file' && isAudioFile(msg.fileName))
+                          ? { background: `linear-gradient(135deg, ${perChatAccent.from}, ${perChatAccent.to})` }
+                          : undefined
+                      }
                       onContextMenu={(e) => openContextMenu(e, msg)}
+                      onClick={() => handleBubbleDoubleTap(msg)}
+                      onTouchStart={(e) => { swipeStartRef.current = e.touches[0].clientX; }}
+                      onTouchEnd={(e) => {
+                        if (swipeStartRef.current === null) return;
+                        const dx = e.changedTouches[0].clientX - swipeStartRef.current;
+                        swipeStartRef.current = null;
+                        if (Math.abs(dx) > 58 && !msg.deleted) {
+                          navigator.vibrate?.(10);
+                          setReplyTo(msg);
+                          inputRef.current?.focus();
+                        }
+                      }}
                     >
                       {msg.deleted ? (
                         <span className="italic opacity-60 text-xs">🚫 Message deleted</span>
+                      ) : msg.isViewOnce ? (
+                        msg.fileUrl ? (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); openViewOnce(msg); }}
+                            className="flex items-center gap-2 text-xs font-semibold py-0.5"
+                          >
+                            <Flame size={15} className="text-amber-300" />
+                            Tap to view once
+                          </button>
+                        ) : (
+                          <span className="italic opacity-70 text-xs flex items-center gap-1.5">
+                            <Flame size={13} /> Opened once
+                          </span>
+                        )
                       ) : msg.type === 'image' ? (
                         <div className="space-y-1.5">
                           <img
@@ -705,7 +880,16 @@ export default function ChatWindow() {
                           <Download size={15} className="text-white/75 flex-shrink-0" />
                         </a>
                       ) : (
-                        <span className="whitespace-pre-wrap break-words">{msg.content}</span>
+                        <>
+                          <span className="whitespace-pre-wrap break-words">{msg.content}</span>
+                          {extractFirstUrl(msg.content) && <LinkPreviewCard url={extractFirstUrl(msg.content)!} />}
+                          {translations[msg._id] && (
+                            <div className="mt-1.5 pt-1.5 border-t border-white/20 text-xs italic opacity-90 flex items-start gap-1">
+                              <Globe size={11} className="mt-0.5 flex-shrink-0" />
+                              <span>{translations[msg._id]}</span>
+                            </div>
+                          )}
+                        </>
                       )}
                       {msg.edited && !msg.deleted && (
                         <span className="text-[10px] opacity-60 ml-1.5">(edited)</span>
@@ -806,15 +990,19 @@ export default function ChatWindow() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Scroll to bottom */}
+      {/* Scroll to bottom / smart unread badge */}
       <AnimatePresence>
         {showScrollBtn && (
           <motion.button
-            className="absolute bottom-20 right-6 p-2 bg-brand-500 text-white rounded-full shadow-glow"
-            onClick={() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })}
+            className="absolute bottom-24 right-5 px-3 py-2 niro-send-orb rounded-full flex items-center gap-1.5 text-xs font-bold shadow-lg"
+            onClick={() => {
+              messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+              setUnseenWhileScrolled(0);
+            }}
             initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }}
           >
-            <ChevronDown size={18} />
+            <ChevronDown size={15} />
+            {unseenWhileScrolled > 0 ? `${unseenWhileScrolled} new` : ''}
           </motion.button>
         )}
       </AnimatePresence>
@@ -854,11 +1042,21 @@ export default function ChatWindow() {
           )}
           <div className="flex-1 min-w-0">
             <p className="text-xs font-semibold text-white truncate">{attachment.fileName}</p>
-            <p className="text-[11px] text-white/45">{fileSize(attachment.sizeBytes)} • Ready to send</p>
+            <p className="text-[11px] text-white/45">{fileSize(attachment.sizeBytes)} • {viewOnce ? 'View-once ON' : 'Ready to send'}</p>
           </div>
           <button
-            onClick={() => setAttachment(null)}
-            className="p-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white/75"
+            type="button"
+            onClick={() => setViewOnce((v) => !v)}
+            title="Toggle View-Once"
+            className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1 ${
+              viewOnce ? 'bg-amber-500 text-black' : 'bg-white/[0.08] text-white/70'
+            }`}
+          >
+            <Flame size={13} /> 1×
+          </button>
+          <button
+            onClick={() => { setAttachment(null); setViewOnce(false); }}
+            className="p-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-white/75"
           >
             <X size={15} />
           </button>
@@ -902,16 +1100,17 @@ export default function ChatWindow() {
 
         <div className="glass-composer flex-1 flex items-end gap-1 rounded-[28px] px-2 py-1.5 min-w-0">
           <button
-            onClick={() => fileRef.current?.click()}
-            title="Upload file"
-            className="p-2 rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-colors flex-shrink-0"
+            type="button"
+            onClick={() => setShowTools(true)}
+            title="More tools (Doodle, Stickers, Location, Schedule, Theme)"
+            className="p-2 rounded-full text-white/70 hover:text-brand-400 hover:bg-white/10 transition-colors flex-shrink-0"
           >
-            <Paperclip size={17} />
+            <Plus size={18} />
           </button>
           <button
             onClick={() => imageRef.current?.click()}
             title="Upload photo"
-            className="p-2 rounded-full text-white/60 hover:text-brand-400 hover:bg-white/10 transition-colors flex-shrink-0"
+            className="hidden sm:flex p-2 rounded-full text-white/60 hover:text-brand-400 hover:bg-white/10 transition-colors flex-shrink-0"
           >
             <ImageIcon size={17} />
           </button>
@@ -987,46 +1186,159 @@ export default function ChatWindow() {
         </div>
       )}
 
-      {/* Context menu */}
-      <AnimatePresence>
+      {/* iOS Bottom Sheet Action Menu (replaces plain popup) */}
+      <GlassSheet open={Boolean(contextMenu)} onClose={() => setContextMenu(null)} title="Message Actions">
         {contextMenu && (
-          <motion.div
-            className="fixed z-50 card py-1 min-w-[140px]"
-            style={{ top: contextMenu.y, left: contextMenu.x }}
-            initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="p-3 grid grid-cols-2 gap-2">
             <button onClick={() => { setReplyTo(contextMenu.msg); setContextMenu(null); inputRef.current?.focus(); }}
-              className="flex items-center gap-2 w-full px-4 py-2 text-sm text-white/70 hover:bg-white/5 hover:text-white transition-colors">
-              <Reply size={14} /> Reply
+              className="glass-tile rounded-2xl p-3 text-xs font-semibold text-white flex items-center gap-2">
+              <Reply size={15} className="text-brand-400" /> Reply
+            </button>
+            <button onClick={() => handleReact(contextMenu.msg._id, '❤️').then(() => setContextMenu(null))}
+              className="glass-tile rounded-2xl p-3 text-xs font-semibold text-white flex items-center gap-2">
+              <Sparkles size={15} className="text-pink-400" /> Love ❤️
             </button>
             <button onClick={() => handlePin(contextMenu.msg)}
-              className="flex items-center gap-2 w-full px-4 py-2 text-sm text-white/70 hover:bg-white/5 hover:text-white transition-colors">
-              <Pin size={14} /> Pin
+              className="glass-tile rounded-2xl p-3 text-xs font-semibold text-white flex items-center gap-2">
+              <Pin size={15} className="text-cyan-400" /> Pin
             </button>
             <button onClick={() => handleStar(contextMenu.msg._id)}
-              className="flex items-center gap-2 w-full px-4 py-2 text-sm text-white/70 hover:bg-white/5 hover:text-amber-300 transition-colors">
-              <Star size={14} /> Star
+              className="glass-tile rounded-2xl p-3 text-xs font-semibold text-white flex items-center gap-2">
+              <Star size={15} className="text-amber-400" /> Star
+            </button>
+            <button onClick={() => handleTranslate(contextMenu.msg)}
+              className="glass-tile rounded-2xl p-3 text-xs font-semibold text-white flex items-center gap-2">
+              <Globe size={15} className="text-emerald-400" /> Translate
             </button>
             <button onClick={() => { setForwardMsg(contextMenu.msg); setContextMenu(null); }}
-              className="flex items-center gap-2 w-full px-4 py-2 text-sm text-white/70 hover:bg-white/5 hover:text-white transition-colors">
-              <Forward size={14} /> Forward
+              className="glass-tile rounded-2xl p-3 text-xs font-semibold text-white flex items-center gap-2">
+              <Forward size={15} className="text-white/80" /> Forward
             </button>
             {contextMenu.msg.sender === user?._id && (
               <>
                 <button onClick={() => { setEditingMsg(contextMenu.msg); setText(contextMenu.msg.content); setContextMenu(null); inputRef.current?.focus(); }}
-                  className="flex items-center gap-2 w-full px-4 py-2 text-sm text-white/70 hover:bg-white/5 hover:text-white transition-colors">
-                  <Edit2 size={14} /> Edit
+                  className="glass-tile rounded-2xl p-3 text-xs font-semibold text-white flex items-center gap-2">
+                  <Edit2 size={15} /> Edit
                 </button>
                 <button onClick={() => handleDelete(contextMenu.msg._id)}
-                  className="flex items-center gap-2 w-full px-4 py-2 text-sm text-red-400 hover:bg-red-500/10 transition-colors">
-                  <Trash2 size={14} /> Delete
+                  className="glass-tile rounded-2xl p-3 text-xs font-semibold text-red-400 flex items-center gap-2">
+                  <Trash2 size={15} /> Delete
                 </button>
               </>
             )}
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
+      </GlassSheet>
+
+      {/* Rich Chat Tools Drawer (+) */}
+      <GlassSheet open={showTools} onClose={() => setShowTools(false)} title="Chat Tools">
+        <div className="p-4 grid grid-cols-3 gap-2.5">
+          <button onClick={() => { setShowTools(false); imageRef.current?.click(); }} className="glass-tile rounded-2xl p-3 flex flex-col items-center gap-1.5 text-[11px] font-semibold text-white">
+            <ImageIcon size={20} className="text-cyan-400" /> Photo
+          </button>
+          <button onClick={() => { setShowTools(false); fileRef.current?.click(); }} className="glass-tile rounded-2xl p-3 flex flex-col items-center gap-1.5 text-[11px] font-semibold text-white">
+            <Paperclip size={20} className="text-brand-400" /> File
+          </button>
+          <button onClick={() => { setShowTools(false); setShowDoodle(true); }} className="glass-tile rounded-2xl p-3 flex flex-col items-center gap-1.5 text-[11px] font-semibold text-white">
+            <PenTool size={20} className="text-pink-400" /> Doodle
+          </button>
+          <button onClick={() => { setShowTools(false); setShowStickers(true); }} className="glass-tile rounded-2xl p-3 flex flex-col items-center gap-1.5 text-[11px] font-semibold text-white">
+            <Smile size={20} className="text-amber-400" /> Stickers
+          </button>
+          <button onClick={shareLocation} className="glass-tile rounded-2xl p-3 flex flex-col items-center gap-1.5 text-[11px] font-semibold text-white">
+            <MapPin size={20} className="text-emerald-400" /> Location
+          </button>
+          <button onClick={shareWatchTogether} className="glass-tile rounded-2xl p-3 flex flex-col items-center gap-1.5 text-[11px] font-semibold text-white">
+            <Tv size={20} className="text-violet-400" /> Watch
+          </button>
+          <button onClick={() => { setShowTools(false); setShowSchedule(true); }} className="glass-tile rounded-2xl p-3 flex flex-col items-center gap-1.5 text-[11px] font-semibold text-white">
+            <CalendarClock size={20} className="text-sky-400" /> Schedule
+          </button>
+          <button onClick={() => { setShowTools(false); setShowChatTheme(true); }} className="glass-tile rounded-2xl p-3 flex flex-col items-center gap-1.5 text-[11px] font-semibold text-white">
+            <Palette size={20} className="text-rose-400" /> Theme
+          </button>
+          <button
+            onClick={() => {
+              if (activeConvId) {
+                toggleLockChat(activeConvId);
+                toast.success(isLockedChat ? 'Removed from Vault' : 'Hidden in Vault 🔒');
+              }
+              setShowTools(false);
+            }}
+            className="glass-tile rounded-2xl p-3 flex flex-col items-center gap-1.5 text-[11px] font-semibold text-white"
+          >
+            <Lock size={20} className={isLockedChat ? 'text-emerald-400' : 'text-amber-300'} /> {isLockedChat ? 'Unhide' : 'Lock Chat'}
+          </button>
+        </div>
+      </GlassSheet>
+
+      {/* Schedule Message Sheet */}
+      <GlassSheet open={showSchedule} onClose={() => setShowSchedule(false)} title="Schedule Message">
+        <form onSubmit={handleScheduleSubmit} className="p-4 space-y-3">
+          <textarea className="input text-xs resize-none" rows={3} placeholder="Message to send later…" value={text} onChange={(e) => setText(e.target.value)} required />
+          <input type="datetime-local" className="input text-xs" value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)} required />
+          <button type="submit" className="btn-primary w-full text-xs py-2.5">Schedule Send</button>
+        </form>
+      </GlassSheet>
+
+      {/* Per-Friend Custom Theme Sheet */}
+      <GlassSheet open={showChatTheme} onClose={() => setShowChatTheme(false)} title="Theme for This Chat">
+        <div className="p-4 space-y-4">
+          <div className="grid grid-cols-3 gap-2">
+            {CHAT_ACCENTS.map((a) => (
+              <button
+                key={a.id}
+                onClick={() => activeConvId && setChatTheme(activeConvId, { accent: a.id })}
+                className={`p-2 rounded-2xl border text-[10px] font-semibold text-white ${perChat?.accent === a.id ? 'border-white' : 'border-white/10'}`}
+              >
+                <span className="block h-5 rounded-lg mb-1" style={{ background: `linear-gradient(135deg, ${a.from}, ${a.to})` }} />
+                {a.label}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {CHAT_WALLPAPERS.map((w) => (
+              <button
+                key={w.id}
+                onClick={() => activeConvId && setChatTheme(activeConvId, { wallpaper: w.id })}
+                className={`p-1.5 rounded-2xl border text-[10px] font-semibold text-white ${perChat?.wallpaper === w.id ? 'border-white' : 'border-white/10'}`}
+              >
+                <span className="block h-8 rounded-lg mb-1 border border-white/10" style={{ background: theme === 'dark' ? w.cssDark : w.cssLight }} />
+                {w.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </GlassSheet>
+
+      {/* Doodle Pad */}
+      <DoodlePadModal
+        open={showDoodle}
+        onClose={() => setShowDoodle(false)}
+        onSend={async (upload) => {
+          if (!activeConvId) return;
+          setSending(true);
+          try {
+            const r = await conversationsApi.sendMessage(activeConvId, { file: upload.file, fileName: upload.fileName, fileType: upload.fileType });
+            shouldScrollRef.current = true;
+            setMessages((prev) => (prev.some((m) => m._id === r.data._id) ? prev : [...prev, r.data]));
+          } catch { toast.error('Doodle failed'); }
+          finally { setSending(false); }
+        }}
+      />
+
+      {/* Stickers & GIFs */}
+      <StickerGifDrawer
+        open={showStickers}
+        onClose={() => setShowStickers(false)}
+        onSelectSticker={(em) => sendDirectText(em)}
+        onSelectGif={(url) => sendDirectText(url)}
+      />
+
+      {/* Mini-Games */}
+      {activeConvId && (
+        <ChatGamesModal open={showGames} onClose={() => setShowGames(false)} chatId={activeConvId} convType="conversation" />
+      )}
       {/* Shared Media & Disappearing Messages drawer */}
       {showMedia && activeConvId && (
         <SharedMediaDrawer

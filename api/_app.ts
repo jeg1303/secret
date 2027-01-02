@@ -68,6 +68,8 @@ import groupPollsHandler from './_routes/groups/polls.js';
 import userViewHandler from './_routes/users/view.js';
 import userSafetyHandler from './_routes/users/safety.js';
 import chatExtrasHandler from './_routes/chat/extras.js';
+import niroFeaturesHandler from './_routes/niro/features.js';
+import niroSocialHandler from './_routes/niro/social.js';
 
 // ── adapter: Express req/res → VercelRequest/VercelResponse ──────────────────
 type Handler = (req: VercelRequest, res: VercelResponse) => Promise<unknown>;
@@ -204,6 +206,27 @@ app.all('/api/chats/:id/disappear', wrapParams(chatExtrasHandler, (r) => ({ id: 
 app.all('/api/messages/starred',    wrapParams(chatExtrasHandler, () => ({ mode: 'starred' })));
 app.all('/api/messages/:id/star',   wrapParams(chatExtrasHandler, (r) => ({ id: String(r.params.id), mode: 'star' })));
 app.all('/api/search',              wrapParams(chatExtrasHandler, () => ({ mode: 'search' })));
+
+// ── NIRO 5.0 features (notes, scheduled, view-once, translate, ai, sessions, games, group items) ──
+app.all('/api/notes/:id',              wrapParams(niroFeaturesHandler, (r) => ({ mode: 'notes', id: String(r.params.id) })));
+app.all('/api/notes',                  wrapParams(niroFeaturesHandler, () => ({ mode: 'notes' })));
+app.all('/api/scheduled/flush',        wrapParams(niroFeaturesHandler, () => ({ mode: 'scheduled-flush' })));
+app.all('/api/scheduled/:id',          wrapParams(niroFeaturesHandler, (r) => ({ mode: 'scheduled', id: String(r.params.id) })));
+app.all('/api/scheduled',              wrapParams(niroFeaturesHandler, () => ({ mode: 'scheduled' })));
+app.all('/api/messages/:id/view-once', wrapParams(niroFeaturesHandler, (r) => ({ mode: 'view-once', id: String(r.params.id) })));
+app.all('/api/link-preview',           wrapParams(niroFeaturesHandler, () => ({ mode: 'link-preview' })));
+app.all('/api/translate',              wrapParams(niroFeaturesHandler, () => ({ mode: 'translate' })));
+app.all('/api/sessions/ping',          wrapParams(niroFeaturesHandler, () => ({ mode: 'sessions' })));
+app.all('/api/sessions/:id',           wrapParams(niroFeaturesHandler, (r) => ({ mode: 'sessions', id: String(r.params.id) })));
+app.all('/api/sessions',               wrapParams(niroFeaturesHandler, () => ({ mode: 'sessions' })));
+app.all('/api/statuses/:id/react',     wrapParams(niroFeaturesHandler, (r) => ({ mode: 'status-react', id: String(r.params.id) })));
+app.all('/api/ai/ask',                 wrapParams(niroFeaturesHandler, () => ({ mode: 'ai' })));
+app.all('/api/gifs',                   wrapParams(niroFeaturesHandler, () => ({ mode: 'gifs' })));
+app.all('/api/export',                 wrapParams(niroFeaturesHandler, () => ({ mode: 'export' })));
+app.all('/api/groups/:groupId/items/:id', wrapParams(niroSocialHandler, (r) => ({ mode: 'group-items', groupId: String(r.params.groupId), id: String(r.params.id) })));
+app.all('/api/groups/:groupId/items',     wrapParams(niroSocialHandler, (r) => ({ mode: 'group-items', groupId: String(r.params.groupId) })));
+app.all('/api/chats/:id/games',           wrapParams(niroSocialHandler, (r) => ({ mode: 'games', id: String(r.params.id) })));
+app.all('/api/games/:gameId/move',        wrapParams(niroSocialHandler, (r) => ({ mode: 'game-move', gameId: String(r.params.gameId) })));
 
 // ── admin ─────────────────────────────────────────────────────────────────────
 app.all('/api/admin/login',                wrap(adminLoginHandler));
