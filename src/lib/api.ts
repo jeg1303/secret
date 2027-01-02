@@ -22,7 +22,12 @@ api.interceptors.response.use(
     const isAuthAttempt =
       reqUrl.includes('/auth/login') ||
       reqUrl.includes('/auth/signup') ||
-      reqUrl.includes('/auth/forgot-password');
+      reqUrl.includes('/auth/google') ||
+      reqUrl.includes('/auth/forgot-password') ||
+      reqUrl.includes('/auth/reset-password') ||
+      reqUrl.includes('/auth/change-password') ||
+      reqUrl.includes('/admin/') ||
+      (err.config?.method === 'delete' && reqUrl.includes('/users/profile'));
 
     if (err.response?.status === 401 && !isAuthAttempt) {
       localStorage.removeItem('nnp_token');
@@ -65,25 +70,36 @@ export default api;
 
 // --- Auth ---
 export const authApi = {
-  signup: (data: { name: string; email: string; password: string }) =>
+  config: () => api.get('/auth/config'),
+  checkUsername: (username: string, excludeId?: string) =>
+    api.get(`/auth/check-username?username=${encodeURIComponent(username)}${excludeId ? `&excludeId=${encodeURIComponent(excludeId)}` : ''}`),
+  signup: (data: { name: string; username: string; email: string; password: string }) =>
     api.post('/auth/signup', data),
-  login: (data: { email: string; password: string }) =>
+  login: (data: { identifier: string; password: string }) =>
     api.post('/auth/login', data),
+  google: (credential: string) =>
+    api.post('/auth/google', { credential }),
   logout: () => api.post('/auth/logout'),
-  forgotPassword: (email: string) =>
-    api.post('/auth/forgot-password', { email }),
+  forgotPassword: (identifier: string) =>
+    api.post('/auth/forgot-password', { identifier }),
+  resetPassword: (data: { identifier: string; code: string; newPassword: string }) =>
+    api.post('/auth/reset-password', data),
+  changePassword: (data: { currentPassword?: string; newPassword: string }) =>
+    api.post('/auth/change-password', data),
   me: () => api.get('/auth/me'),
 };
 
 // --- Users ---
 export const usersApi = {
-  search: (userId: string) => api.get(`/users/search?userId=${encodeURIComponent(userId)}`),
+  search: (username: string) => api.get(`/users/search?userId=${encodeURIComponent(username)}`),
   updateProfile: (data: FormData) =>
     api.patch('/users/profile', data, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
-  updateProfileJson: (data: { name?: string; bio?: string }) =>
+  updateProfileJson: (data: { name?: string; username?: string; bio?: string }) =>
     api.patch('/users/profile', data),
+  deleteAccount: (data: { password?: string; confirm?: string }) =>
+    api.delete('/users/profile', { data }),
 };
 
 // --- Friends ---

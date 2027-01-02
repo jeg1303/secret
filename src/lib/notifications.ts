@@ -240,8 +240,8 @@ export async function showMessageNotification(opts: MessageNotifOpts) {
       if (reg) {
         await reg.showNotification(opts.title, {
           body: opts.body,
-          icon: opts.icon || '/icons/icon-192.svg',
-          badge: '/icons/icon-192.svg',
+          icon: opts.icon || '/icons/icon-192.png',
+          badge: '/icons/icon-192.png',
           tag: opts.tag,
           data: opts.data,
           renotify: true,
@@ -254,7 +254,7 @@ export async function showMessageNotification(opts: MessageNotifOpts) {
   try {
     const n = new Notification(opts.title, {
       body: opts.body,
-      icon: opts.icon || '/icons/icon-192.svg',
+      icon: opts.icon || '/icons/icon-192.png',
       tag: opts.tag,
     });
     n.onclick = () => {
@@ -284,8 +284,8 @@ export async function showCallNotification(opts: {
       if (reg) {
         await reg.showNotification(title, {
           body,
-          icon: opts.avatar || '/icons/icon-192.svg',
-          badge: '/icons/icon-192.svg',
+          icon: opts.avatar || '/icons/icon-192.png',
+          badge: '/icons/icon-192.png',
           tag: 'nnp-incoming-call',
           requireInteraction: true,
           vibrate: [300, 150, 300, 150, 300],
@@ -299,7 +299,7 @@ export async function showCallNotification(opts: {
   try {
     const n = new Notification(title, {
       body,
-      icon: opts.avatar || '/icons/icon-192.svg',
+      icon: opts.avatar || '/icons/icon-192.png',
       tag: 'nnp-incoming-call',
       requireInteraction: true,
     });
@@ -311,6 +311,22 @@ export async function showCallNotification(opts: {
       activeCallNotif = null;
     };
   } catch {}
+}
+
+export async function sendTestPhonePush(): Promise<{ ok: boolean; message: string }> {
+  try {
+    const token = localStorage.getItem('nnp_token');
+    if (!token) return { ok: false, message: 'Not signed in' };
+    const res = await fetch('/api/notifications/test', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json();
+    if (!res.ok) return { ok: false, message: data?.error || 'Test notification failed' };
+    return { ok: true, message: `Sent test notification to ${data.sent}/${data.total} device(s)!` };
+  } catch {
+    return { ok: false, message: 'Failed to send test notification' };
+  }
 }
 
 export function closeCallNotification() {

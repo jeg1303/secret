@@ -47,15 +47,15 @@ export default function AddFriend() {
   return (
     <div className="flex flex-col h-full">
       <div className="px-4 pt-5 pb-3">
-        <h2 className="text-base font-bold text-surface-900 dark:text-surface-50 mb-1">Add Friend</h2>
-        <p className="text-xs text-surface-400 mb-5">Search by unique User ID to find and add friends.</p>
+        <h2 className="text-base font-bold text-white mb-1">Add Friend</h2>
+        <p className="text-xs text-white/45 mb-5">Search by unique @username to find and add friends.</p>
 
         <form onSubmit={handleSearch} className="space-y-3">
           <div className="relative">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-400" />
             <input
-              className="input pl-9"
-              placeholder="Enter User ID (e.g. nnp_abc123…)"
+              className="input pl-9 lowercase"
+              placeholder="Enter @username (e.g. jegan)"
               value={query}
               onChange={(e) => { setQuery(e.target.value); setResult(null); setSent(false); setNotFound(false); }}
               spellCheck={false}
@@ -75,7 +75,7 @@ export default function AddFriend() {
               className="text-center py-10">
               <User size={40} className="mx-auto text-surface-300 dark:text-surface-600 mb-3" />
               <p className="text-sm font-medium text-surface-500">User not found</p>
-              <p className="text-xs text-surface-400 mt-1">Make sure the User ID is correct.</p>
+              <p className="text-xs text-surface-400 mt-1">Make sure the @username is correct.</p>
             </motion.div>
           )}
 
@@ -119,8 +119,8 @@ export default function AddFriend() {
             <div className="w-16 h-16 mx-auto bg-brand-500/10 rounded-2xl flex items-center justify-center mb-4">
               <UserPlus size={28} className="text-brand-500" />
             </div>
-            <p className="text-sm font-medium text-surface-500">Find by User ID</p>
-            <p className="text-xs text-surface-400 mt-1">Email addresses are never exposed. User IDs keep everyone private.</p>
+            <p className="text-sm font-medium text-white/60">Find by @username</p>
+            <p className="text-xs text-white/40 mt-1">Email addresses are never exposed. Unique usernames keep everyone private.</p>
           </div>
         )}
       </div>

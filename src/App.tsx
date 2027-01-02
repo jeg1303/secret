@@ -12,9 +12,12 @@ import { authApi, callsApi } from './lib/api';
 import { getPusher } from './lib/pusher';
 import {
   closeCallNotification,
+  isPushSubscribed,
+  isPushSupported,
   playMessageSound,
   showCallNotification,
   showMessageNotification,
+  subscribeToPhonePush,
   unlockAudio,
 } from './lib/notifications';
 import type { AuthUser, Message } from './types';
@@ -124,6 +127,35 @@ function InnerApp() {
   const [showAdmin, setShowAdmin] = useState(
     () => window.location.pathname === '/admin' || window.location.hash === '#admin'
   );
+  const [showPushBanner, setShowPushBanner] = useState(false);
+  const [enablingPush, setEnablingPush] = useState(false);
+
+  // Prompt logged-in users once to enable background phone notifications if not subscribed yet
+  useEffect(() => {
+    if (!user || !token || !isPushSupported()) {
+      setShowPushBanner(false);
+      return;
+    }
+    if (sessionStorage.getItem('nnp_push_dismissed') === '1') return;
+    isPushSubscribed().then((subbed) => {
+      if (!subbed) setShowPushBanner(true);
+    });
+  }, [user, token]);
+
+  async function handleEnablePushBanner() {
+    setEnablingPush(true);
+    try {
+      const r = await subscribeToPhonePush();
+      if (r.ok) {
+        toast.success('Phone notifications enabled! You will now get alerts outside the app.');
+        setShowPushBanner(false);
+      } else {
+        toast.error(r.reason || 'Could not enable notifications');
+      }
+    } finally {
+      setEnablingPush(false);
+    }
+  }
   const callSignalRef = useRef<((sig: CallSignal) => void) | null>(null);
   const activeCallRef = useRef<CallState | null>(null);
 
@@ -374,6 +406,39 @@ function InnerApp() {
           )}
         </AnimatePresence>
       </div>
+
+      {/* One-tap prompt to enable real background phone notifications */}
+      <AnimatePresence>
+        {user && showPushBanner && !showAdmin && (
+          <motion.div
+            initial={{ y: 40, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 40, opacity: 0 }}
+            className="fixed bottom-16 md:bottom-4 left-3 right-3 md:left-auto md:right-4 md:max-w-sm z-[180] glass-strong rounded-2xl p-3.5 flex items-center gap-3 shadow-2xl"
+          >
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-bold text-white">Enable phone alerts</p>
+              <p className="text-[11px] text-white/55">Get messages & calls even when the app is closed.</p>
+            </div>
+            <button
+              onClick={() => {
+                sessionStorage.setItem('nnp_push_dismissed', '1');
+                setShowPushBanner(false);
+              }}
+              className="text-[11px] text-white/50 hover:text-white px-2 py-1"
+            >
+              Later
+            </button>
+            <button
+              onClick={handleEnablePushBanner}
+              disabled={enablingPush}
+              className="px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold flex-shrink-0 disabled:opacity-50"
+            >
+              {enablingPush ? '…' : 'Enable'}
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Admin Portal */}
       {showAdmin && (

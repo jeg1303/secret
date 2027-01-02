@@ -1,8 +1,8 @@
 import React, { useState, useRef } from 'react';
-import { Copy, Check, Edit3, Camera, Save, X } from 'lucide-react';
+import { Copy, Check, Edit3, Camera, Save, X, AtSign } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../../store/useAppStore';
-import { usersApi } from '../../lib/api';
+import { getErrorMessage, usersApi } from '../../lib/api';
 import Avatar from '../layout/Avatar';
 import Spinner from '../layout/Spinner';
 import type { AuthUser } from '../../types';
@@ -11,6 +11,7 @@ export default function ProfilePanel() {
   const { user, setAuth, token } = useAppStore();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user?.name ?? '');
+  const [username, setUsername] = useState(user?.userId ?? '');
   const [bio, setBio] = useState(user?.bio ?? '');
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -19,13 +20,17 @@ export default function ProfilePanel() {
   async function handleSave() {
     setSaving(true);
     try {
-      const r = await usersApi.updateProfileJson({ name: name.trim(), bio: bio.trim() });
+      const r = await usersApi.updateProfileJson({
+        name: name.trim(),
+        username: username.trim().replace(/^@+/, '').toLowerCase(),
+        bio: bio.trim(),
+      });
       const updated = { ...user, ...r.data } as AuthUser;
       setAuth(updated, token!);
       toast.success('Profile updated!');
       setEditing(false);
-    } catch {
-      toast.error('Update failed');
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Update failed'));
     } finally {
       setSaving(false);
     }
@@ -42,18 +47,18 @@ export default function ProfilePanel() {
       const updated = { ...user, ...r.data } as AuthUser;
       setAuth(updated, token!);
       toast.success('Photo updated!');
-    } catch {
-      toast.error('Upload failed');
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Upload failed'));
     } finally {
       setSaving(false);
       e.target.value = '';
     }
   }
 
-  function copyId() {
-    navigator.clipboard.writeText(user?.userId ?? '');
+  function copyUsername() {
+    navigator.clipboard?.writeText(user?.userId ?? '');
     setCopied(true);
-    toast.success('User ID copied!');
+    toast.success('Username copied!');
     setTimeout(() => setCopied(false), 2000);
   }
 
@@ -65,9 +70,9 @@ export default function ProfilePanel() {
         <h2 className="text-base font-bold text-surface-900 dark:text-surface-50">Profile</h2>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 pb-6 space-y-6">
+      <div className="flex-1 overflow-y-auto px-4 pb-6 space-y-5">
         {/* Avatar section */}
-        <div className="flex flex-col items-center pt-4">
+        <div className="flex flex-col items-center pt-3">
           <div className="relative">
             <Avatar name={user.name} avatar={user.avatar} id={user._id} size="xl" />
             <button
@@ -78,51 +83,65 @@ export default function ProfilePanel() {
             </button>
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
           </div>
-          <h3 className="mt-3 text-lg font-bold text-surface-900 dark:text-surface-50">{user.name}</h3>
+          <h3 className="mt-3 text-lg font-bold text-white">{user.name}</h3>
+          <p className="text-xs font-mono text-brand-400">@{user.userId}</p>
           {user.bio && (
-            <p className="text-sm text-surface-500 text-center mt-1 max-w-[200px]">{user.bio}</p>
+            <p className="text-sm text-white/55 text-center mt-1 max-w-[220px]">{user.bio}</p>
           )}
         </div>
 
-        {/* User ID */}
+        {/* Unique Username */}
         <div className="card p-4">
-          <label className="block text-xs font-semibold text-surface-500 uppercase tracking-wide mb-2">Your User ID</label>
+          <label className="block text-xs font-semibold text-white/45 uppercase tracking-wide mb-2">Your Unique Username</label>
           <div className="flex items-center gap-2">
-            <code className="flex-1 text-sm font-mono text-surface-800 dark:text-surface-200 bg-surface-50 dark:bg-surface-700 px-3 py-2 rounded-xl truncate">
-              {user.userId}
+            <code className="flex-1 text-sm font-mono text-brand-300 bg-white/[0.05] border border-white/[0.08] px-3 py-2 rounded-xl truncate">
+              @{user.userId}
             </code>
-            <button onClick={copyId}
-              className="p-2.5 bg-brand-500/10 text-brand-600 dark:text-brand-400 hover:bg-brand-500/20 rounded-xl transition-colors">
+            <button onClick={copyUsername}
+              className="p-2.5 bg-brand-500/15 text-brand-300 hover:bg-brand-500/25 rounded-xl transition-colors">
               {copied ? <Check size={16} /> : <Copy size={16} />}
             </button>
           </div>
-          <p className="text-xs text-surface-400 mt-2">Share this ID so friends can find you. It never changes.</p>
+          <p className="text-xs text-white/40 mt-2">Use this username to sign in or share it so friends can add you. No two accounts can have the same username.</p>
         </div>
 
         {/* Email (private) */}
         <div className="card p-4">
-          <label className="block text-xs font-semibold text-surface-500 uppercase tracking-wide mb-2">Email (private)</label>
-          <div className="text-sm text-surface-700 dark:text-surface-300 bg-surface-50 dark:bg-surface-700 px-3 py-2 rounded-xl">
+          <label className="block text-xs font-semibold text-white/45 uppercase tracking-wide mb-2">Email (private)</label>
+          <div className="text-sm text-white/80 bg-white/[0.05] border border-white/[0.08] px-3 py-2 rounded-xl truncate">
             {user.email}
           </div>
-          <p className="text-xs text-surface-400 mt-2">Only visible to you.</p>
+          <p className="text-xs text-white/40 mt-2">Only visible to you.</p>
         </div>
 
         {/* Edit section */}
         {editing ? (
           <div className="card p-4 space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-surface-500 uppercase tracking-wide mb-1.5">Display Name</label>
+              <label className="block text-xs font-semibold text-white/45 uppercase tracking-wide mb-1">Display Name</label>
               <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-surface-500 uppercase tracking-wide mb-1.5">Bio</label>
+              <label className="block text-xs font-semibold text-white/45 uppercase tracking-wide mb-1">Username</label>
+              <div className="relative">
+                <AtSign size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/35" />
+                <input
+                  className="input pl-8 lowercase"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value.replace(/\s/g, ''))}
+                  minLength={3}
+                  maxLength={24}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-white/45 uppercase tracking-wide mb-1">Bio</label>
               <textarea className="input resize-none" rows={3} value={bio} onChange={(e) => setBio(e.target.value)}
                 placeholder="Tell friends a bit about yourself…" />
             </div>
             <div className="flex gap-2">
-              <button onClick={() => { setEditing(false); setName(user.name); setBio(user.bio ?? ''); }}
-                className="flex-1 btn-ghost border border-surface-200 dark:border-surface-700 flex items-center justify-center gap-2">
+              <button onClick={() => { setEditing(false); setName(user.name); setUsername(user.userId); setBio(user.bio ?? ''); }}
+                className="flex-1 btn-ghost border border-white/15 flex items-center justify-center gap-2">
                 <X size={15} /> Cancel
               </button>
               <button onClick={handleSave} disabled={saving}
@@ -134,9 +153,9 @@ export default function ProfilePanel() {
           </div>
         ) : (
           <button onClick={() => setEditing(true)}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-dashed border-surface-200 dark:border-surface-700 text-surface-500 hover:border-brand-400 hover:text-brand-500 transition-colors text-sm font-medium">
+            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-dashed border-white/20 text-white/60 hover:border-brand-400 hover:text-white transition-colors text-sm font-medium">
             <Edit3 size={16} />
-            Edit Profile
+            Edit Profile & Username
           </button>
         )}
       </div>

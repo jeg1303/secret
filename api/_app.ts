@@ -16,6 +16,11 @@ import loginHandler          from './_routes/auth/login.js';
 import logoutHandler         from './_routes/auth/logout.js';
 import meHandler             from './_routes/auth/me.js';
 import forgotPasswordHandler from './_routes/auth/forgot-password.js';
+import resetPasswordHandler  from './_routes/auth/reset-password.js';
+import changePasswordHandler from './_routes/auth/changePassword.js';
+import checkUsernameHandler  from './_routes/auth/checkUsername.js';
+import authConfigHandler     from './_routes/auth/config.js';
+import googleAuthHandler     from './_routes/auth/google.js';
 
 import usersSearchHandler  from './_routes/users/search.js';
 import usersProfileHandler from './_routes/users/profile.js';
@@ -47,10 +52,12 @@ import pusherAuthHandler from './_routes/pusher/auth.js';
 
 import vapidKeyHandler from './_routes/notifications/vapidKey.js';
 import pushSubscribeHandler from './_routes/notifications/subscribe.js';
+import pushTestHandler from './_routes/notifications/test.js';
 
 import adminLoginHandler from './_routes/admin/login.js';
 import adminUsersHandler from './_routes/admin/users.js';
 import adminUserByIdHandler from './_routes/admin/userById.js';
+import adminResetCodeHandler from './_routes/admin/resetCode.js';
 
 // ── adapter: Express req/res → VercelRequest/VercelResponse ──────────────────
 type Handler = (req: VercelRequest, res: VercelResponse) => Promise<unknown>;
@@ -113,6 +120,11 @@ app.all('/api/auth/login',           wrap(loginHandler));
 app.all('/api/auth/logout',          wrap(logoutHandler));
 app.all('/api/auth/me',              wrap(meHandler));
 app.all('/api/auth/forgot-password', wrap(forgotPasswordHandler));
+app.all('/api/auth/reset-password',  wrap(resetPasswordHandler));
+app.all('/api/auth/change-password', wrap(changePasswordHandler));
+app.all('/api/auth/check-username',  wrap(checkUsernameHandler));
+app.all('/api/auth/config',          wrap(authConfigHandler));
+app.all('/api/auth/google',          wrap(googleAuthHandler));
 
 // ── users ────────────────────────────────────────────────────────────────────
 app.all('/api/users/search',  wrap(usersSearchHandler));
@@ -153,10 +165,12 @@ app.all('/api/pusher/auth', wrap(pusherAuthHandler));
 // ── notifications (Web Push for phone / background alerts) ────────────────────
 app.all('/api/notifications/vapid-key', wrap(vapidKeyHandler));
 app.all('/api/notifications/subscribe', wrap(pushSubscribeHandler));
+app.all('/api/notifications/test',      wrap(pushTestHandler));
 
 // ── admin ─────────────────────────────────────────────────────────────────────
-app.all('/api/admin/login',     wrap(adminLoginHandler));
-app.all('/api/admin/users',     wrap(adminUsersHandler));
-app.all('/api/admin/users/:id', wrapParams(adminUserByIdHandler, (r) => ({ id: String(r.params.id) })));
+app.all('/api/admin/login',                wrap(adminLoginHandler));
+app.all('/api/admin/users',                wrap(adminUsersHandler));
+app.all('/api/admin/users/:id/reset-code', wrapParams(adminResetCodeHandler, (r) => ({ id: String(r.params.id) })));
+app.all('/api/admin/users/:id',            wrapParams(adminUserByIdHandler,  (r) => ({ id: String(r.params.id) })));
 
 export default app;

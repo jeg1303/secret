@@ -1,33 +1,45 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import bcrypt from 'bcryptjs';
-import { getDB } from '../../_lib/db.js';
+import { getDB, getRawSql } from '../../_lib/db.js';
 import { signToken } from '../../_lib/auth.js';
+import { normalizeUsername } from '../../_lib/username.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const { email, password } = req.body ?? {};
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Email and password are required' });
+  const rawIdentifier = req.body?.identifier ?? req.body?.username ?? req.body?.email ?? '';
+  const password = req.body?.password ?? '';
+
+  if (!String(rawIdentifier).trim() || !password) {
+    return res.status(400).json({ error: 'Username/email and password are required' });
+  }
+
+  const idClean = normalizeUsername(String(rawIdentifier));
+  const emailClean = String(rawIdentifier).trim().toLowerCase();
+
+  const sql = getRawSql();
+  const rows = await sql`
+    SELECT id, user_id, name, email, bio, avatar, password
+    FROM users
+    WHERE LOWER(email) = ${emailClean} OR LOWER(user_id) = ${idClean}
+    LIMIT 1
+  `;
+  const user = rows[0] as any;
+
+  if (!user) {
+    return res.status(401).json({ error: 'Invalid username/email or password' });
+  }
+
+  if (String(user.password || '').startsWith('google_oauth_')) {
+    return res.status(401).json({ error: 'This account uses Google Sign-In. Use "Continue with Google" or reset your password.' });
+  }
+
+  const valid = await bcrypt.compare(String(password), String(user.password));
+  if (!valid) {
+    return res.status(401).json({ error: 'Invalid username/email or password' });
   }
 
   const db = getDB();
-
-  const { data: user, error } = await db
-    .from('users')
-    .select('id, user_id, name, email, bio, avatar, password')
-    .eq('email', email.toLowerCase().trim())
-    .maybeSingle();
-
-  if (error || !user) {
-    return res.status(401).json({ error: 'Invalid email or password' });
-  }
-
-  const valid = await bcrypt.compare(password, user.password as string);
-  if (!valid) {
-    return res.status(401).json({ error: 'Invalid email or password' });
-  }
-
   await db
     .from('users')
     .update({ is_online: true, last_seen: new Date().toISOString() })

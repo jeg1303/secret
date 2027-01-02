@@ -1,4 +1,4 @@
-const CACHE = 'nnp-v5';
+const CACHE = 'nnp-v6';
 const PRECACHE = ['/'];
 
 self.addEventListener('install', (e) => {
@@ -59,7 +59,7 @@ self.addEventListener('fetch', (e) => {
 
 // Real Web Push notifications (delivers to Android & iOS PWA even when app is closed!)
 self.addEventListener('push', (e) => {
-  let data = { title: 'Naanga Naalu Peru', body: 'You have a new notification', icon: '/icons/icon-192.svg', tag: undefined, requireInteraction: false, data: {} };
+  let data = { title: 'Naanga Naalu Peru', body: 'You have a new notification', icon: '/icons/icon-192.png', tag: undefined, requireInteraction: false, data: {} };
   try {
     if (e.data) data = { ...data, ...e.data.json() };
   } catch {
@@ -68,8 +68,8 @@ self.addEventListener('push', (e) => {
 
   const options = {
     body: data.body,
-    icon: data.icon || '/icons/icon-192.svg',
-    badge: '/icons/icon-192.svg',
+    icon: data.icon || '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
     tag: data.tag,
     renotify: Boolean(data.tag),
     requireInteraction: Boolean(data.requireInteraction),

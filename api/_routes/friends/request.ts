@@ -4,6 +4,8 @@ import { getDB } from '../../_lib/db.js';
 import { v4 as uuidv4 } from 'uuid';
 import { getPusherServer } from '../../_lib/pusherServer.js';
 import { sendPushToUser } from '../../_lib/push.js';
+import { getRawSql } from '../../_lib/db.js';
+import { normalizeUsername } from '../../_lib/username.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -16,12 +18,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const db = getDB();
 
-  // Find the target user by their public user_id
-  const { data: target } = await db
-    .from('users')
-    .select('id')
-    .eq('user_id', toUserId)
-    .maybeSingle();
+  // Find the target user by their unique username (case-insensitive, @ optional)
+  const cleanUsername = normalizeUsername(String(toUserId));
+  const sql = getRawSql();
+  const targetRows = await sql`
+    SELECT id FROM users WHERE LOWER(user_id) = ${cleanUsername} LIMIT 1
+  `;
+  const target = targetRows[0] as { id: string } | undefined;
 
   if (!target) return res.status(404).json({ error: 'User not found' });
   if (target.id === me.id) return res.status(400).json({ error: "You can't add yourself" });

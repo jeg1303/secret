@@ -8,7 +8,7 @@ function ensureConfigured(): boolean {
   if (configured) return true;
   const pub = process.env.VAPID_PUBLIC_KEY;
   const priv = process.env.VAPID_PRIVATE_KEY;
-  const subject = process.env.VAPID_SUBJECT || 'mailto:admin@naanganaaluperu.app';
+  const subject = process.env.VAPID_SUBJECT || 'mailto:jegannaathan4@gmail.com';
   if (!pub || !priv) return false;
   webpush.setVapidDetails(subject, pub, priv);
   configured = true;
@@ -45,8 +45,17 @@ export interface PushPayload {
   data?: Record<string, unknown>;
 }
 
-export async function sendPushToUser(userId: string, payload: PushPayload): Promise<void> {
-  if (!ensureConfigured()) return;
+export interface PushSendResult {
+  sent: number;
+  failed: number;
+  total: number;
+  configured: boolean;
+}
+
+export async function sendPushToUser(userId: string, payload: PushPayload): Promise<PushSendResult> {
+  if (!ensureConfigured()) {
+    return { sent: 0, failed: 0, total: 0, configured: false };
+  }
   try {
     await ensurePushTable();
     const sql = getRawSql();
@@ -55,16 +64,19 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
       FROM push_subscriptions
       WHERE user_id = ${userId}
     `;
-    if (!subs.length) return;
+    if (!subs.length) return { sent: 0, failed: 0, total: 0, configured: true };
 
     const json = JSON.stringify({
       title: payload.title,
       body: payload.body,
       tag: payload.tag,
-      icon: payload.icon || '/icons/icon-192.svg',
+      icon: payload.icon || '/icons/icon-192.png',
       requireInteraction: payload.requireInteraction ?? false,
       data: payload.data ?? {},
     });
+
+    let sent = 0;
+    let failed = 0;
 
     await Promise.all(
       Array.from(subs).map(async (sub: any) => {
@@ -75,16 +87,25 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
               keys: { p256dh: sub.p256dh, auth: sub.auth },
             },
             json,
-            { TTL: payload.requireInteraction ? 60 : 86400, urgency: payload.requireInteraction ? 'high' : 'normal' }
+            {
+              TTL: payload.requireInteraction ? 60 : 86400,
+              urgency: payload.requireInteraction ? 'high' : 'normal',
+            }
           );
+          sent++;
         } catch (err: any) {
+          failed++;
+          console.error('[push] device error:', err?.statusCode, err?.body || err?.message);
           if (err?.statusCode === 404 || err?.statusCode === 410) {
             await sql`DELETE FROM push_subscriptions WHERE id = ${sub.id}`.catch(() => {});
           }
         }
       })
     );
+
+    return { sent, failed, total: subs.length, configured: true };
   } catch (err) {
     console.error('[push] send error:', err);
+    return { sent: 0, failed: 1, total: 0, configured: true };
   }
 }

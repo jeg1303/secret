@@ -145,7 +145,7 @@ export default function Sidebar({ compact = false, onOpenAdmin }: SidebarProps) 
             <Avatar name={user.name} avatar={user.avatar} id={user._id} size="sm" online />
             <div className="min-w-0 flex-1">
               <div className="text-xs font-semibold text-white/90 truncate">{user.name}</div>
-              <div className="text-[10px] text-white/40 truncate font-mono">{user.userId}</div>
+              <div className="text-[10px] text-brand-400 truncate font-mono">@{user.userId}</div>
             </div>
           </div>
         </div>
