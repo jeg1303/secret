@@ -1,15 +1,22 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
-  ArrowLeft, Search, MoreVertical, Phone, Video, Paperclip,
-  Send, Smile, Reply, Edit2, Trash2, X, ChevronDown, Image as ImageIcon
+  ArrowLeft, Search, Phone, Video, Paperclip, FileText, Download,
+  Send, Smile, Reply, Edit2, Trash2, X, ChevronDown, Image as ImageIcon,
+  PhoneIncoming, PhoneOutgoing, PhoneMissed,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../../store/useAppStore';
-import { conversationsApi, callsApi } from '../../lib/api';
+import { conversationsApi, callsApi, getErrorMessage } from '../../lib/api';
 import { getPusher } from '../../lib/pusher';
 import Avatar from '../layout/Avatar';
-import { formatMessageTime } from '../../lib/utils';
+import { fileSize, formatMessageTime } from '../../lib/utils';
+import {
+  formatCallDuration,
+  parseCallMessage,
+  prepareFileForUpload,
+  type PreparedUpload,
+} from '../../lib/fileUpload';
 import type { Message, Conversation, User } from '../../types';
 import Spinner from '../layout/Spinner';
 
@@ -32,10 +39,14 @@ export default function ChatWindow() {
   const [reactionPickerFor, setReactionPickerFor] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
+  const [attachment, setAttachment] = useState<PreparedUpload | null>(null);
+  const [lightboxUrl, setLightboxUrl] = useState<{ url: string; name?: string } | null>(null);
+  const [dragging, setDragging] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const imageRef = useRef<HTMLInputElement>(null);
   const typingTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shouldScrollRef = useRef(true);   // true = scroll to bottom on next render
   const loadingMoreRef  = useRef(false);  // prevents concurrent loadMore calls
@@ -151,14 +162,21 @@ export default function ChatWindow() {
   }
 
   async function handleSend() {
+    if (!activeConvId) return;
     const content = text.trim();
-    if (!content || !activeConvId) return;
+    if (!content && !attachment) return;
     setSending(true);
     try {
-      const r = await conversationsApi.sendMessage(activeConvId, {
-        content,
-        replyTo: replyTo?._id,
-      });
+      const payload = attachment
+        ? {
+            file: attachment.file,
+            fileName: attachment.fileName,
+            fileType: attachment.fileType,
+            content,
+            replyTo: replyTo?._id,
+          }
+        : { content, replyTo: replyTo?._id };
+      const r = await conversationsApi.sendMessage(activeConvId, payload);
       shouldScrollRef.current = true;
       setMessages((prev) => {
         if (prev.some((m) => m._id === r.data._id)) return prev;
@@ -166,35 +184,45 @@ export default function ChatWindow() {
       });
       updateConversation({ ...conv!, lastMessage: r.data });
       setText('');
+      setAttachment(null);
       setReplyTo(null);
-    } catch {
-      toast.error('Failed to send message');
+      if (inputRef.current) inputRef.current.style.height = 'auto';
+    } catch (err) {
+      toast.error(getErrorMessage(err, attachment ? 'Upload failed' : 'Failed to send message'));
     } finally {
       setSending(false);
     }
   }
 
-  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file || !activeConvId) return;
-    const formData = new FormData();
-    formData.append('file', file);
-    if (replyTo) formData.append('replyTo', replyTo._id);
-    setSending(true);
+  async function pickFile(file?: File | null) {
+    if (!file) return;
     try {
-      const r = await conversationsApi.sendMessage(activeConvId, formData);
-      shouldScrollRef.current = true;
-      setMessages((prev) => {
-        if (prev.some((m) => m._id === r.data._id)) return prev;
-        return [...prev, r.data];
-      });
-      setReplyTo(null);
-    } catch {
-      toast.error('File upload failed');
-    } finally {
-      setSending(false);
-      e.target.value = '';
+      const prepared = await prepareFileForUpload(file);
+      setAttachment(prepared);
+      inputRef.current?.focus();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Could not load file'));
     }
+  }
+
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    await pickFile(e.target.files?.[0]);
+    e.target.value = '';
+  }
+
+  function handlePaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const file = e.clipboardData?.files?.[0];
+    if (file) {
+      e.preventDefault();
+      pickFile(file);
+    }
+  }
+
+  function handleDrop(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (file) pickFile(file);
   }
 
   async function handleEdit() {
@@ -277,45 +305,66 @@ export default function ChatWindow() {
   }
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 glass-chat relative" onClick={() => setContextMenu(null)}>
+    <div
+      className="flex-1 flex flex-col min-h-0 glass-chat relative"
+      onClick={() => setContextMenu(null)}
+      onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={handleDrop}
+    >
+      {/* Drag & drop overlay */}
+      {dragging && (
+        <div className="absolute inset-0 z-40 bg-brand-600/20 border-2 border-dashed border-brand-400 backdrop-blur-sm flex items-center justify-center pointer-events-none">
+          <div className="card px-6 py-4 text-center">
+            <ImageIcon size={28} className="text-brand-400 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-white">Drop photo or file to send</p>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3 glass-bar border-b border-glass flex-shrink-0">
+      <div
+        className="flex items-center gap-3 px-3 sm:px-4 py-2.5 glass-bar border-b border-glass flex-shrink-0"
+        style={{ paddingTop: 'max(0.65rem, env(safe-area-inset-top))' }}
+      >
         <button
-          className="md:hidden p-2 rounded-lg hover:bg-surface-100 dark:hover:bg-surface-800 text-surface-500"
+          className="md:hidden p-2 rounded-xl hover:bg-white/10 text-white/75"
           onClick={() => { setActiveConv(null); setMobilePanel('list'); }}
         >
-          <ArrowLeft size={18} />
+          <ArrowLeft size={19} />
         </button>
         {otherUser && (
           <Avatar name={otherUser.name} avatar={otherUser.avatar} id={otherUser._id} size="sm" online={otherUser.isOnline} />
         )}
         <div className="flex-1 min-w-0">
-          <div className="text-sm font-semibold text-white/90">
+          <div className="text-sm font-semibold text-white truncate">
             {otherUser?.name ?? 'Unknown'}
           </div>
-          <div className="text-xs text-white/40">
-            {typingUsers.length > 0
-              ? `${typingUsers[0]} is typing…`
-              : otherUser?.isOnline
-              ? 'Online'
-              : 'Offline'}
+          <div className="text-[11px] text-white/45 truncate">
+            {typingUsers.length > 0 ? (
+              <span className="text-brand-400 font-medium">typing…</span>
+            ) : otherUser?.isOnline ? (
+              <span className="text-emerald-400">Online</span>
+            ) : (
+              otherUser?.userId ? `@${otherUser.userId}` : 'Offline'
+            )}
           </div>
         </div>
         <div className="flex items-center gap-1">
           <button onClick={() => startCall('voice')}
-            className="p-2 rounded-xl hover:bg-white/10 text-white/50 hover:text-white/90 transition-colors">
-            <Phone size={17} />
+            title="Voice call"
+            className="p-2.5 rounded-xl hover:bg-emerald-500/15 text-white/70 hover:text-emerald-400 transition-colors">
+            <Phone size={18} />
           </button>
           <button onClick={() => startCall('video')}
-            className="p-2 rounded-xl hover:bg-white/10 text-white/50 hover:text-white/90 transition-colors">
-            <Video size={17} />
+            title="Video call"
+            className="p-2.5 rounded-xl hover:bg-brand-500/15 text-white/70 hover:text-brand-400 transition-colors">
+            <Video size={18} />
           </button>
           <button onClick={() => { setShowSearch((v) => !v); setSearchQ(''); setSearchResults([]); }}
-            className="p-2 rounded-xl hover:bg-white/10 text-white/50 hover:text-white/90 transition-colors">
+            title="Search chat"
+            className="p-2.5 rounded-xl hover:bg-white/10 text-white/60 hover:text-white transition-colors">
             <Search size={17} />
-          </button>
-          <button className="p-2 rounded-xl hover:bg-white/10 text-white/50 hover:text-white/90 transition-colors">
-            <MoreVertical size={17} />
           </button>
         </div>
       </div>
@@ -370,129 +419,173 @@ export default function ChatWindow() {
 
         {messages.map((msg, i) => {
           const isOwn = msg.sender === user?._id;
-          const showDate = i === 0 || new Date(messages[i - 1].createdAt).toDateString() !== new Date(msg.createdAt).toDateString();
+          const prev = i > 0 ? messages[i - 1] : null;
+          const showDate = !prev || new Date(prev.createdAt).toDateString() !== new Date(msg.createdAt).toDateString();
+          const grouped = Boolean(prev && !showDate && prev.sender === msg.sender && !parseCallMessage(prev.content));
+          const callInfo = parseCallMessage(msg.content);
 
           return (
             <React.Fragment key={msg._id}>
               {showDate && (
-                <div className="flex items-center gap-3 my-3">
-                  <div className="flex-1 h-px" style={{ background: 'rgba(99,102,241,0.15)' }} />
-                  <span className="text-xs text-white/35 font-medium px-2">
-                    {new Date(msg.createdAt).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                <div className="flex justify-center my-4">
+                  <span className="text-[11px] text-white/50 font-medium px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.08]">
+                    {formatDatePill(msg.createdAt)}
                   </span>
-                  <div className="flex-1 h-px" style={{ background: 'rgba(99,102,241,0.15)' }} />
                 </div>
               )}
-              <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.15 }}
-                className={`flex ${isOwn ? 'justify-end' : 'justify-start'} group`}
-              >
-                <div className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'} max-w-[70%]`}>
-                  {/* Reply preview */}
-                  {msg.replyTo && !msg.deleted && (
-                    <div className={`text-xs px-3 py-1.5 rounded-lg mb-1 border-l-2 border-brand-500 ${
-                      isOwn
-                        ? 'bg-brand-500/20 text-brand-300'
-                        : 'text-white/50'
-                    }`} style={!isOwn ? { background: 'rgba(99,102,241,0.1)' } : {}}>
-                      {(msg.replyTo as Message).deleted ? 'Original deleted' : truncateStr((msg.replyTo as Message).content, 60)}
-                    </div>
-                  )}
 
-                  <div
-                    className={`${isOwn ? 'message-bubble-out' : 'message-bubble-in'} relative`}
-                    onContextMenu={(e) => openContextMenu(e, msg)}
-                  >
-                    {msg.deleted ? (
-                      <span className="italic opacity-60 text-xs">Message deleted</span>
-                    ) : msg.type === 'image' ? (
-                      <img src={msg.fileUrl} alt="image" className="rounded-xl max-w-[240px] max-h-[300px] object-cover" />
-                    ) : msg.type === 'file' ? (
-                      <a href={msg.fileUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 underline text-sm">
-                        <Paperclip size={14} />
-                        {msg.fileName ?? 'Download file'}
-                      </a>
-                    ) : (
-                      <span className="whitespace-pre-wrap break-words">{msg.content}</span>
-                    )}
-                    {msg.edited && !msg.deleted && (
-                      <span className="text-[10px] opacity-60 ml-1">(edited)</span>
-                    )}
-                  </div>
-
-                  {/* Reactions */}
-                  {msg.reactions?.length > 0 && (
-                    <div className="flex gap-1 mt-1 flex-wrap">
-                      {groupReactions(msg.reactions).map(({ emoji, count }) => (
-                        <button
-                          key={emoji}
-                          className="text-xs rounded-full px-1.5 py-0.5 transition-colors"
-                          style={{ background: 'rgba(99,102,241,0.15)', color: 'rgba(165,180,252,0.9)' }}
-                          onClick={() => handleReact(msg._id, emoji)}
-                        >
-                          {emoji} {count > 1 ? count : ''}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className={`flex items-center gap-1 mt-0.5 ${isOwn ? 'flex-row-reverse' : ''}`}>
-                    <span className="text-[10px] text-white/30">{formatMessageTime(msg.createdAt)}</span>
-                    {isOwn && !msg.deleted && <StatusIcon status={msg.status} />}
-                  </div>
-
-                  {/* Action buttons on hover */}
-                  {!msg.deleted && (
-                    <div className={`flex items-center gap-1 mt-1 opacity-0 group-hover:opacity-100 transition-opacity ${isOwn ? 'flex-row-reverse' : ''}`}>
-                      <button onClick={() => { setReplyTo(msg); inputRef.current?.focus(); }}
-                        className="p-1 rounded-lg text-white/40 hover:text-white/80 transition-colors"
-                        style={{ background: 'rgba(99,102,241,0.12)' }}>
-                        <Reply size={12} />
-                      </button>
-                      <button onClick={() => setReactionPickerFor(reactionPickerFor === msg._id ? null : msg._id)}
-                        className="p-1 rounded-lg text-white/40 hover:text-white/80 transition-colors"
-                        style={{ background: 'rgba(99,102,241,0.12)' }}>
-                        <Smile size={12} />
-                      </button>
-                      {isOwn && (
-                        <>
-                          <button onClick={() => { setEditingMsg(msg); setText(msg.content); inputRef.current?.focus(); }}
-                            className="p-1 rounded-lg text-white/40 hover:text-white/80 transition-colors"
-                            style={{ background: 'rgba(99,102,241,0.12)' }}>
-                            <Edit2 size={12} />
-                          </button>
-                          <button onClick={() => handleDelete(msg._id)}
-                            className="p-1 rounded-lg text-red-400/70 hover:text-red-400 transition-colors"
-                            style={{ background: 'rgba(239,68,68,0.10)' }}>
-                            <Trash2 size={12} />
-                          </button>
-                        </>
+              {callInfo ? (
+                <div className="flex justify-center my-2">
+                  <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#0e0e14] border border-white/[0.09] max-w-xs w-full sm:w-auto">
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
+                      ['missed', 'no-answer', 'declined', 'busy'].includes(callInfo.status)
+                        ? 'bg-red-500/15 text-red-400'
+                        : 'bg-emerald-500/15 text-emerald-400'
+                    }`}>
+                      {['missed', 'no-answer', 'declined', 'busy'].includes(callInfo.status) ? (
+                        <PhoneMissed size={17} />
+                      ) : callInfo.callerId === user?._id ? (
+                        <PhoneOutgoing size={17} />
+                      ) : (
+                        <PhoneIncoming size={17} />
                       )}
                     </div>
-                  )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-white">
+                        {callInfo.status === 'completed'
+                          ? `${callInfo.callType === 'video' ? 'Video' : 'Voice'} call`
+                          : callInfo.status === 'declined'
+                          ? `Declined ${callInfo.callType} call`
+                          : callInfo.status === 'busy'
+                          ? 'User busy'
+                          : `Missed ${callInfo.callType} call`}
+                      </p>
+                      <p className="text-[11px] text-white/45">
+                        {callInfo.status === 'completed' ? `${formatCallDuration(callInfo.duration)} • ` : ''}
+                        {formatMessageTime(msg.createdAt)}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => startCall(callInfo.callType)}
+                      className="px-2.5 py-1.5 rounded-xl bg-white/[0.07] hover:bg-brand-600/30 text-white/80 hover:text-white text-[11px] font-semibold flex-shrink-0 transition-colors"
+                    >
+                      Call
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className={`flex ${isOwn ? 'justify-end' : 'justify-start'} ${grouped ? 'mt-0.5' : 'mt-2.5'} group`}>
+                  <div className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'} max-w-[82%] sm:max-w-[70%]`}>
+                    {/* Reply preview */}
+                    {msg.replyTo && !msg.deleted && (
+                      <div className="text-[11px] px-3 py-1.5 rounded-xl mb-1 border-l-2 border-brand-400 bg-white/[0.05] text-white/55 max-w-full truncate">
+                        {(msg.replyTo as Message).deleted ? 'Original deleted' : truncateStr((msg.replyTo as Message).content || '📎 Attachment', 60)}
+                      </div>
+                    )}
 
-                  {/* Reaction picker */}
-                  <AnimatePresence>
+                    <div
+                      className={`${isOwn ? 'message-bubble-out' : 'message-bubble-in'} ${msg.type === 'image' && !msg.deleted ? 'p-1.5' : ''} relative`}
+                      onContextMenu={(e) => openContextMenu(e, msg)}
+                    >
+                      {msg.deleted ? (
+                        <span className="italic opacity-60 text-xs">🚫 Message deleted</span>
+                      ) : msg.type === 'image' ? (
+                        <div className="space-y-1.5">
+                          <img
+                            src={msg.fileUrl}
+                            alt={msg.fileName || 'photo'}
+                            onClick={() => setLightboxUrl({ url: msg.fileUrl || '', name: msg.fileName })}
+                            className="rounded-xl max-w-[260px] max-h-[320px] w-full object-cover cursor-zoom-in hover:opacity-95 transition-opacity"
+                            loading="lazy"
+                          />
+                          {msg.content && (
+                            <p className="text-sm px-2 pb-1 whitespace-pre-wrap break-words">{msg.content}</p>
+                          )}
+                        </div>
+                      ) : msg.type === 'file' ? (
+                        <a
+                          href={msg.fileUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex items-center gap-3 min-w-[200px] p-2 rounded-xl bg-black/25 hover:bg-black/40 transition-colors"
+                        >
+                          <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center flex-shrink-0">
+                            <FileText size={18} className="text-white" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs font-semibold text-white truncate">{msg.fileName || 'Attachment'}</p>
+                            <p className="text-[10px] text-white/60">Tap to open / download</p>
+                          </div>
+                          <Download size={15} className="text-white/75 flex-shrink-0" />
+                        </a>
+                      ) : (
+                        <span className="whitespace-pre-wrap break-words">{msg.content}</span>
+                      )}
+                      {msg.edited && !msg.deleted && (
+                        <span className="text-[10px] opacity-60 ml-1.5">(edited)</span>
+                      )}
+                    </div>
+
+                    {/* Reactions */}
+                    {msg.reactions?.length > 0 && (
+                      <div className="flex gap-1 mt-1 flex-wrap">
+                        {groupReactions(msg.reactions).map(({ emoji, count }) => (
+                          <button
+                            key={emoji}
+                            className="text-xs rounded-full px-2 py-0.5 bg-white/[0.08] border border-white/10 text-white/90 hover:bg-white/[0.14]"
+                            onClick={() => handleReact(msg._id, emoji)}
+                          >
+                            {emoji} {count > 1 ? count : ''}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className={`flex items-center gap-1 mt-0.5 px-1 ${isOwn ? 'flex-row-reverse' : ''}`}>
+                      <span className="text-[10px] text-white/30">{formatMessageTime(msg.createdAt)}</span>
+                      {isOwn && !msg.deleted && <StatusIcon status={msg.status} />}
+                    </div>
+
+                    {/* Action buttons on hover */}
+                    {!msg.deleted && (
+                      <div className={`flex items-center gap-1 mt-0.5 opacity-0 group-hover:opacity-100 transition-opacity ${isOwn ? 'flex-row-reverse' : ''}`}>
+                        <button onClick={() => { setReplyTo(msg); inputRef.current?.focus(); }}
+                          className="p-1.5 rounded-lg text-white/50 hover:text-white bg-white/[0.06] hover:bg-white/[0.12]">
+                          <Reply size={12} />
+                        </button>
+                        <button onClick={() => setReactionPickerFor(reactionPickerFor === msg._id ? null : msg._id)}
+                          className="p-1.5 rounded-lg text-white/50 hover:text-white bg-white/[0.06] hover:bg-white/[0.12]">
+                          <Smile size={12} />
+                        </button>
+                        {isOwn && msg.type === 'text' && (
+                          <button onClick={() => { setEditingMsg(msg); setText(msg.content); inputRef.current?.focus(); }}
+                            className="p-1.5 rounded-lg text-white/50 hover:text-white bg-white/[0.06] hover:bg-white/[0.12]">
+                            <Edit2 size={12} />
+                          </button>
+                        )}
+                        {isOwn && (
+                          <button onClick={() => handleDelete(msg._id)}
+                            className="p-1.5 rounded-lg text-red-400/80 hover:text-red-400 bg-red-500/10 hover:bg-red-500/20">
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Reaction picker */}
                     {reactionPickerFor === msg._id && (
-                      <motion.div
-                        className="flex gap-1.5 mt-1 p-2 card"
-                        initial={{ scale: 0.8, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={{ scale: 0.8, opacity: 0 }}
-                      >
+                      <div className="flex gap-1.5 mt-1 p-2 card">
                         {EMOJIS.map((e) => (
                           <button key={e} onClick={() => handleReact(msg._id, e)}
                             className="text-lg hover:scale-125 transition-transform">
                             {e}
                           </button>
                         ))}
-                      </motion.div>
+                      </div>
                     )}
-                  </AnimatePresence>
+                  </div>
                 </div>
-              </motion.div>
+              )}
             </React.Fragment>
           );
         })}
@@ -547,32 +640,59 @@ export default function ChatWindow() {
         )}
       </AnimatePresence>
 
+      {/* Attachment preview bar */}
+      {attachment && (
+        <div className="px-3 sm:px-4 py-2.5 glass-bar border-t border-glass flex items-center gap-3 flex-shrink-0">
+          {attachment.isImage ? (
+            <img src={attachment.file} alt="preview" className="w-12 h-12 rounded-xl object-cover border border-white/15" />
+          ) : (
+            <div className="w-11 h-11 rounded-xl bg-brand-500/20 border border-brand-400/30 flex items-center justify-center flex-shrink-0">
+              <FileText size={20} className="text-brand-300" />
+            </div>
+          )}
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-semibold text-white truncate">{attachment.fileName}</p>
+            <p className="text-[11px] text-white/45">{fileSize(attachment.sizeBytes)} • Ready to send</p>
+          </div>
+          <button
+            onClick={() => setAttachment(null)}
+            className="p-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white/75"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
       {/* Input bar */}
       <div
         className="px-2.5 sm:px-4 pt-2.5 glass-bar border-t border-glass flex items-end gap-1.5 sm:gap-2 flex-shrink-0"
         style={{ paddingBottom: 'max(0.65rem, env(safe-area-inset-bottom))' }}
       >
-        <input ref={fileRef} type="file" className="hidden" accept="image/*,application/pdf,.doc,.docx,.txt" onChange={handleFileUpload} />
+        <input ref={fileRef} type="file" className="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,.csv,application/*,text/*" onChange={handleFileUpload} />
+        <input ref={imageRef} type="file" className="hidden" accept="image/*" onChange={handleFileUpload} />
         <button
           onClick={() => fileRef.current?.click()}
-          className="p-2 sm:p-2.5 rounded-xl text-white/50 hover:text-white/90 hover:bg-white/5 transition-colors flex-shrink-0"
+          title="Upload file"
+          className="p-2.5 rounded-xl text-white/55 hover:text-white hover:bg-white/10 transition-colors flex-shrink-0"
         >
           <Paperclip size={18} />
         </button>
         <button
-          onClick={() => { fileRef.current?.setAttribute('accept', 'image/*'); fileRef.current?.click(); }}
-          className="hidden sm:flex p-2.5 rounded-xl text-white/50 hover:text-white/90 hover:bg-white/5 transition-colors flex-shrink-0"
+          onClick={() => imageRef.current?.click()}
+          title="Upload photo"
+          className="p-2.5 rounded-xl text-white/55 hover:text-brand-300 hover:bg-white/10 transition-colors flex-shrink-0"
         >
           <ImageIcon size={18} />
         </button>
         <textarea
           ref={inputRef}
           className="flex-1 resize-none input max-h-32 py-2.5"
-          placeholder="Type a message…"
+          placeholder={attachment ? 'Add a caption…' : 'Type a message…'}
           rows={1}
           value={text}
           onChange={(e) => { setText(e.target.value); handleTyping(); }}
           onKeyDown={onKeyDown}
+          onPaste={handlePaste}
           style={{ height: 'auto', minHeight: '42px' }}
           onInput={(e) => {
             const t = e.currentTarget;
@@ -582,12 +702,45 @@ export default function ChatWindow() {
         />
         <button
           onClick={editingMsg ? handleEdit : handleSend}
-          disabled={sending || !text.trim()}
-          className="p-2.5 bg-brand-500 hover:bg-brand-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl transition-colors flex-shrink-0"
+          disabled={sending || (!text.trim() && !attachment)}
+          className="p-2.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl transition-colors flex-shrink-0 min-h-[42px] min-w-[42px] flex items-center justify-center"
         >
           {sending ? <Spinner size={18} className="text-white" /> : <Send size={18} />}
         </button>
       </div>
+
+      {/* Image Lightbox */}
+      {lightboxUrl && (
+        <div
+          className="fixed inset-0 z-[300] bg-black/95 flex flex-col items-center justify-center p-4"
+          onClick={() => setLightboxUrl(null)}
+        >
+          <div className="absolute top-4 right-4 flex items-center gap-2">
+            <a
+              href={lightboxUrl.url}
+              download={lightboxUrl.name || 'image'}
+              target="_blank"
+              rel="noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="p-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white"
+            >
+              <Download size={18} />
+            </a>
+            <button
+              onClick={() => setLightboxUrl(null)}
+              className="p-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white"
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <img
+            src={lightboxUrl.url}
+            alt={lightboxUrl.name || 'preview'}
+            className="max-w-full max-h-[85vh] rounded-2xl object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
 
       {/* Context menu */}
       <AnimatePresence>
@@ -635,6 +788,16 @@ function groupReactions(reactions: { emoji: string; userId: string }[]) {
   const map: Record<string, number> = {};
   for (const r of reactions) map[r.emoji] = (map[r.emoji] ?? 0) + 1;
   return Object.entries(map).map(([emoji, count]) => ({ emoji, count }));
+}
+
+function formatDatePill(iso: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return 'Today';
+  const y = new Date(now);
+  y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 function truncateStr(s: string, n: number) {

@@ -65,9 +65,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (req.body?.file) {
       replyToId = req.body?.replyTo ?? null;
-      const isImage = /image\//i.test(req.body?.fileType ?? '');
-      const result = await uploadToCloudinary(req.body.file, isImage ? 'image' : 'raw');
-      if (result) { fileUrl = result.url; fileName = req.body?.fileName ?? 'file'; type = isImage ? 'image' : 'file'; }
+      const mime = String(req.body?.fileType ?? '');
+      const isImage = /^image\//i.test(mime) || /^data:image\//i.test(String(req.body.file));
+      const fName = String(req.body?.fileName ?? (isImage ? 'image.jpg' : 'file')).slice(0, 120);
+      const caption = String(req.body?.content ?? '').trim();
+      const result = await uploadToCloudinary(
+        String(req.body.file),
+        isImage ? 'image' : 'raw',
+        fName
+      );
+      if (!result) {
+        return res.status(502).json({ error: 'Upload failed — check file size or Cloudinary config' });
+      }
+      fileUrl = result.url;
+      fileName = fName;
+      type = isImage ? 'image' : 'file';
+      content = caption;
     } else {
       content   = String(req.body?.content ?? '').trim();
       replyToId = req.body?.replyTo ?? null;

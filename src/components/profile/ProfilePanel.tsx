@@ -3,6 +3,7 @@ import { Copy, Check, Edit3, Camera, Save, X, AtSign } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../../store/useAppStore';
 import { getErrorMessage, usersApi } from '../../lib/api';
+import { prepareFileForUpload } from '../../lib/fileUpload';
 import Avatar from '../layout/Avatar';
 import Spinner from '../layout/Spinner';
 import type { AuthUser } from '../../types';
@@ -39,11 +40,10 @@ export default function ProfilePanel() {
   async function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const fd = new FormData();
-    fd.append('avatar', file);
     setSaving(true);
     try {
-      const r = await usersApi.updateProfile(fd);
+      const prepared = await prepareFileForUpload(file);
+      const r = await usersApi.updateProfile({ avatar: prepared.file });
       const updated = { ...user, ...r.data } as AuthUser;
       setAuth(updated, token!);
       toast.success('Photo updated!');

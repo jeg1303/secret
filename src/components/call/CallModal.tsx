@@ -136,8 +136,14 @@ export default function CallModal({ call, onClose, onSignalRef }: Props) {
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
   const endedRef = useRef(false);
   const connectedOnceRef = useRef(false);
+  const loggedRef = useRef(false);
+  const durationRef = useRef(0);
   const meterRafRef = useRef<number | null>(null);
   const meterCtxRef = useRef<AudioContext | null>(null);
+
+  useEffect(() => {
+    durationRef.current = duration;
+  }, [duration]);
 
   // Start lightweight mic input level meter so user can visually verify their mic works
   const startMicMeter = useCallback((stream: MediaStream) => {
@@ -248,6 +254,31 @@ export default function CallModal({ call, onClose, onSignalRef }: Props) {
       endedRef.current = true;
       setStatus(finalStatus);
       if (soundEnabled) playCallEndSound();
+
+      // Persist call log & chat bubble ONCE per call (caller logs to avoid duplicates)
+      if (!loggedRef.current && call.direction === 'outgoing') {
+        loggedRef.current = true;
+        const dbStatus = connectedOnceRef.current
+          ? 'completed'
+          : finalStatus === 'declined'
+          ? 'declined'
+          : finalStatus === 'busy'
+          ? 'busy'
+          : finalStatus === 'no-answer'
+          ? 'missed'
+          : 'cancelled';
+
+        callsApi
+          .saveLog({
+            peerId: call.remoteUser.id,
+            convId: call.convId,
+            callType: call.type,
+            status: dbStatus,
+            duration: connectedOnceRef.current ? durationRef.current : 0,
+          })
+          .catch(() => {});
+      }
+
       cleanup();
       if (notify) {
         callsApi.signal({

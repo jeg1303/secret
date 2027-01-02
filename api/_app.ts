@@ -48,6 +48,7 @@ import groupsMemberByIdHandler from './_routes/groups/[groupId]/members/[userId]
 import groupsLeaveHandler      from './_routes/groups/[groupId]/leave.js';
 
 import callSignalHandler from './_routes/calls/signal.js';
+import callsIndexHandler from './_routes/calls/index.js';
 import pusherAuthHandler from './_routes/pusher/auth.js';
 
 import vapidKeyHandler from './_routes/notifications/vapidKey.js';
@@ -93,8 +94,8 @@ function wrapParams(handler: Handler, getParams: (req: Request) => Record<string
 const app = express();
 
 // Skip body-parser when Vercel/serverless runtime already parsed req.body
-const jsonParser = express.json();
-const urlencodedParser = express.urlencoded({ extended: true });
+const jsonParser = express.json({ limit: '15mb' });
+const urlencodedParser = express.urlencoded({ extended: true, limit: '15mb' });
 app.use((req, res, next) => {
   if (req.body !== undefined) return next();
   jsonParser(req, res, next);
@@ -157,6 +158,7 @@ app.all('/api/groups/:groupId/leave',                  wrapParams(groupsLeaveHan
 app.all('/api/groups/:groupId',                        wrapParams(groupsByIdHandler,       (r) => ({ groupId: String(r.params.groupId) })));
 
 // ── calls ─────────────────────────────────────────────────────────────────────
+app.all('/api/calls',        wrap(callsIndexHandler));
 app.all('/api/calls/signal', wrap(callSignalHandler));
 
 // ── pusher ────────────────────────────────────────────────────────────────────

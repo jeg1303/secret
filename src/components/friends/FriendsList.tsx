@@ -138,7 +138,7 @@ export default function FriendsList() {
             <div className="text-center py-12 px-4">
               <UserCheck size={40} className="mx-auto text-surface-300 dark:text-surface-600 mb-3" />
               <p className="text-sm text-surface-500">No friends yet.</p>
-              <p className="text-xs text-surface-400 mt-1">Search by User ID to add friends.</p>
+              <p className="text-xs text-surface-400 mt-1">Search by @username to add friends.</p>
             </div>
           )}
 

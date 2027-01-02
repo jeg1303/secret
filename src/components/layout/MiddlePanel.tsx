@@ -3,6 +3,7 @@ import { useAppStore } from '../../store/useAppStore';
 import Spinner from './Spinner';
 
 const ConversationList = lazy(() => import('../chat/ConversationList'));
+const CallsList = lazy(() => import('../call/CallsList'));
 const FriendsList = lazy(() => import('../friends/FriendsList'));
 const AddFriend = lazy(() => import('../friends/AddFriend'));
 const GroupList = lazy(() => import('../groups/GroupList'));
@@ -14,6 +15,7 @@ export default function MiddlePanel({ onOpenAdmin }: { onOpenAdmin?: () => void 
 
   const content: Record<string, React.ReactNode> = {
     chats:        <ConversationList />,
+    calls:        <CallsList />,
     friends:      <FriendsList />,
     'add-friend': <AddFriend />,
     groups:       <GroupList />,

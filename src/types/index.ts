@@ -79,7 +79,24 @@ export interface GroupMember {
   joinedAt: string;
 }
 
-export type ActiveSection = 'chats' | 'friends' | 'add-friend' | 'groups' | 'profile' | 'settings';
+export type ActiveSection = 'chats' | 'calls' | 'friends' | 'add-friend' | 'groups' | 'profile' | 'settings';
+
+export interface CallLog {
+  _id: string;
+  convId?: string | null;
+  callType: 'voice' | 'video';
+  status: 'completed' | 'missed' | 'declined' | 'busy' | 'no-answer' | 'cancelled';
+  duration: number;
+  direction: 'outgoing' | 'incoming';
+  startedAt: string;
+  endedAt?: string;
+  otherUser: {
+    _id: string;
+    name: string;
+    userId: string;
+    avatar?: string;
+  };
+}
 
 export interface TypingUser {
   userId: string;

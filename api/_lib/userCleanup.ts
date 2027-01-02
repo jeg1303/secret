@@ -1,6 +1,7 @@
 import { getRawSql } from './db.js';
 import { ensurePushTable } from './push.js';
 import { ensurePasswordResetsTable } from './username.js';
+import { ensureCallLogsTable } from './callLogs.js';
 
 /**
  * Safely deletes a user and all dependent rows inside a Postgres transaction.
@@ -10,12 +11,14 @@ import { ensurePasswordResetsTable } from './username.js';
 export async function deleteUserCompletely(userId: string): Promise<void> {
   await ensurePushTable().catch(() => {});
   await ensurePasswordResetsTable().catch(() => {});
+  await ensureCallLogsTable().catch(() => {});
 
   const sql = getRawSql();
   await sql.begin(async (tx: any) => {
     // 1. Delete auxiliary records
     await tx`DELETE FROM push_subscriptions WHERE user_id = ${userId}`.catch(() => {});
     await tx`DELETE FROM password_resets WHERE user_id = ${userId}`.catch(() => {});
+    await tx`DELETE FROM call_logs WHERE caller_id = ${userId} OR callee_id = ${userId}`.catch(() => {});
 
     // 2. Delete friend requests & friendships
     await tx`DELETE FROM friend_requests WHERE from_id = ${userId} OR to_id = ${userId}`;

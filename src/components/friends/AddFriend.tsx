@@ -1,46 +1,61 @@
-import React, { useState } from 'react';
-import { Search, UserPlus, Check, User } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useEffect, useState } from 'react';
+import { Search, UserPlus, Check, User, Clock, AtSign } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { usersApi, friendsApi, getErrorMessage } from '../../lib/api';
 import Avatar from '../layout/Avatar';
 import Spinner from '../layout/Spinner';
-import type { User as UserType } from '../../types';
+
+interface SearchResultUser {
+  _id: string;
+  userId: string;
+  name: string;
+  bio?: string;
+  avatar?: string;
+  isOnline?: boolean;
+  isFriend?: boolean;
+  requestPending?: boolean;
+}
 
 export default function AddFriend() {
   const [query, setQuery] = useState('');
-  const [result, setResult] = useState<UserType | null>(null);
+  const [results, setResults] = useState<SearchResultUser[]>([]);
   const [loading, setLoading] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [notFound, setNotFound] = useState(false);
+  const [sendingFor, setSendingFor] = useState<string | null>(null);
 
-  async function handleSearch(e: React.FormEvent) {
-    e.preventDefault();
-    if (!query.trim()) return;
-    setLoading(true);
-    setResult(null);
-    setSent(false);
-    setNotFound(false);
-    try {
-      const r = await usersApi.search(query.trim());
-      setResult(r.data);
-    } catch (err: unknown) {
-      const status = (err as { response?: { status?: number } })?.response?.status;
-      if (status === 404) setNotFound(true);
-      else toast.error('Search failed');
-    } finally {
+  // Live search by @username or display name
+  useEffect(() => {
+    const clean = query.trim().replace(/^@+/, '');
+    if (!clean) {
+      setResults([]);
       setLoading(false);
+      return;
     }
-  }
+    setLoading(true);
+    const t = setTimeout(async () => {
+      try {
+        const r = await usersApi.searchMany(clean);
+        setResults(r.data.users || []);
+      } catch {
+        setResults([]);
+      } finally {
+        setLoading(false);
+      }
+    }, 280);
+    return () => clearTimeout(t);
+  }, [query]);
 
-  async function sendRequest() {
-    if (!result) return;
+  async function sendRequest(u: SearchResultUser) {
+    setSendingFor(u._id);
     try {
-      await friendsApi.sendRequest(result.userId);
-      setSent(true);
-      toast.success(`Friend request sent to ${result.name}!`);
-    } catch (err: unknown) {
+      await friendsApi.sendRequest(u.userId);
+      setResults((prev) =>
+        prev.map((x) => (x._id === u._id ? { ...x, requestPending: true } : x))
+      );
+      toast.success(`Friend request sent to @${u.userId}!`);
+    } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to send request'));
+    } finally {
+      setSendingFor(null);
     }
   }
 
@@ -48,81 +63,76 @@ export default function AddFriend() {
     <div className="flex flex-col h-full">
       <div className="px-4 pt-5 pb-3">
         <h2 className="text-base font-bold text-white mb-1">Add Friend</h2>
-        <p className="text-xs text-white/45 mb-5">Search by unique @username to find and add friends.</p>
+        <p className="text-xs text-white/45 mb-4">Search by unique @username to send a friend request.</p>
 
-        <form onSubmit={handleSearch} className="space-y-3">
-          <div className="relative">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-400" />
-            <input
-              className="input pl-9 lowercase"
-              placeholder="Enter @username (e.g. jegan)"
-              value={query}
-              onChange={(e) => { setQuery(e.target.value); setResult(null); setSent(false); setNotFound(false); }}
-              spellCheck={false}
-            />
-          </div>
-          <button type="submit" disabled={loading || !query.trim()} className="btn-primary w-full flex items-center justify-center gap-2">
-            {loading ? <Spinner size={16} className="text-white" /> : <Search size={16} />}
-            Search
-          </button>
-        </form>
+        <div className="relative">
+          <AtSign size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/35" />
+          <input
+            className="input pl-9 pr-9 lowercase"
+            placeholder="Search @username…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            spellCheck={false}
+            autoCapitalize="none"
+          />
+          {loading ? (
+            <div className="absolute right-3 top-1/2 -translate-y-1/2">
+              <Spinner size={15} className="text-brand-400" />
+            </div>
+          ) : (
+            <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-white/30" />
+          )}
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 pb-4">
-        <AnimatePresence>
-          {notFound && (
-            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-              className="text-center py-10">
-              <User size={40} className="mx-auto text-surface-300 dark:text-surface-600 mb-3" />
-              <p className="text-sm font-medium text-surface-500">User not found</p>
-              <p className="text-xs text-surface-400 mt-1">Make sure the @username is correct.</p>
-            </motion.div>
-          )}
-
-          {result && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              className="card p-5 mt-2"
-            >
-              <div className="flex items-center gap-4 mb-4">
-                <Avatar name={result.name} avatar={result.avatar} id={result._id} size="lg" />
-                <div>
-                  <div className="text-base font-bold text-surface-900 dark:text-surface-50">{result.name}</div>
-                  <div className="text-xs text-surface-400 mt-0.5 font-mono">{result.userId}</div>
-                  {result.bio && (
-                    <div className="text-sm text-surface-500 mt-1">{result.bio}</div>
-                  )}
-                </div>
-              </div>
-              <button
-                onClick={sendRequest}
-                disabled={sent}
-                className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-semibold text-sm transition-all ${
-                  sent
-                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 cursor-default'
-                    : 'btn-primary'
-                }`}
-              >
-                {sent ? (
-                  <><Check size={16} /> Request Sent</>
-                ) : (
-                  <><UserPlus size={16} /> Send Friend Request</>
-                )}
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {!result && !notFound && !loading && (
+      <div className="flex-1 overflow-y-auto px-3 pb-4 space-y-1.5">
+        {!query.trim() && (
           <div className="text-center py-12 px-4">
-            <div className="w-16 h-16 mx-auto bg-brand-500/10 rounded-2xl flex items-center justify-center mb-4">
-              <UserPlus size={28} className="text-brand-500" />
+            <div className="w-14 h-14 mx-auto bg-brand-500/10 border border-brand-500/20 rounded-2xl flex items-center justify-center mb-3">
+              <UserPlus size={26} className="text-brand-400" />
             </div>
-            <p className="text-sm font-medium text-white/60">Find by @username</p>
-            <p className="text-xs text-white/40 mt-1">Email addresses are never exposed. Unique usernames keep everyone private.</p>
+            <p className="text-sm font-medium text-white/65">Find friends by @username</p>
+            <p className="text-xs text-white/40 mt-1">Type any username to see matching accounts instantly.</p>
           </div>
         )}
+
+        {query.trim() && !loading && results.length === 0 && (
+          <div className="text-center py-12 px-4">
+            <User size={36} className="mx-auto text-white/20 mb-2" />
+            <p className="text-sm font-medium text-white/55">No user found for "@{query.trim().replace(/^@+/, '')}"</p>
+            <p className="text-xs text-white/35 mt-1">Check the spelling and try again.</p>
+          </div>
+        )}
+
+        {results.map((u) => (
+          <div key={u._id} className="card p-3 flex items-center gap-3">
+            <Avatar name={u.name} avatar={u.avatar} id={u._id} size="sm" online={u.isOnline} />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-white truncate">{u.name}</p>
+              <p className="text-xs font-mono text-brand-400 truncate">@{u.userId}</p>
+              {u.bio && <p className="text-[11px] text-white/40 truncate mt-0.5">{u.bio}</p>}
+            </div>
+
+            {u.isFriend ? (
+              <span className="px-2.5 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 text-xs font-semibold flex items-center gap-1 flex-shrink-0">
+                <Check size={13} /> Friends
+              </span>
+            ) : u.requestPending ? (
+              <span className="px-2.5 py-1.5 rounded-xl bg-amber-500/15 text-amber-300 text-xs font-semibold flex items-center gap-1 flex-shrink-0">
+                <Clock size={13} /> Pending
+              </span>
+            ) : (
+              <button
+                onClick={() => sendRequest(u)}
+                disabled={sendingFor === u._id}
+                className="px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold flex items-center gap-1 flex-shrink-0 disabled:opacity-50"
+              >
+                {sendingFor === u._id ? <Spinner size={13} className="text-white" /> : <UserPlus size={13} />}
+                Add
+              </button>
+            )}
+          </div>
+        ))}
       </div>
     </div>
   );

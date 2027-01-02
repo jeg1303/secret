@@ -4,7 +4,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAppStore } from '../../store/useAppStore';
 import { conversationsApi } from '../../lib/api';
 import Avatar from '../layout/Avatar';
-import { formatConvTime, truncate } from '../../lib/utils';
+import { formatConvTime } from '../../lib/utils';
+import { formatMessagePreview } from '../../lib/fileUpload';
 import type { Conversation } from '../../types';
 
 export default function ConversationList() {
@@ -102,12 +103,8 @@ export default function ConversationList() {
                       )}
                     </div>
                     <div className="flex items-center justify-between gap-2 mt-0.5">
-                      <span className="text-xs text-white/40 truncate">
-                        {lastMsg
-                          ? lastMsg.deleted ? '🚫 Deleted'
-                          : lastMsg.type !== 'text' ? '📎 Attachment'
-                          : truncate(lastMsg.content, 36)
-                          : 'No messages yet'}
+                      <span className="text-xs text-white/45 truncate">
+                        {formatMessagePreview(lastMsg)}
                       </span>
                       {(conv.unreadCount ?? 0) > 0 && (
                         <span className="flex-shrink-0 min-w-[18px] h-[18px] text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1"

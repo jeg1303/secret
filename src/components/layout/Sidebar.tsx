@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  MessageCircle, Users, UserPlus, Hash, User, Settings, LogOut, Sun, Moon, ShieldCheck
+  MessageCircle, Phone, Users, UserPlus, Hash, User, Settings, LogOut, Sun, Moon, ShieldCheck
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { authApi } from '../../lib/api';
@@ -11,12 +11,15 @@ import type { ActiveSection } from '../../types';
 
 const NAV: { id: ActiveSection; icon: React.ReactNode; label: string }[] = [
   { id: 'chats',      icon: <MessageCircle size={19} />, label: 'Chats' },
+  { id: 'calls',      icon: <Phone size={19} />,         label: 'Calls' },
   { id: 'friends',    icon: <Users size={19} />,         label: 'Friends' },
   { id: 'add-friend', icon: <UserPlus size={19} />,      label: 'Add' },
   { id: 'groups',     icon: <Hash size={19} />,          label: 'Groups' },
   { id: 'profile',    icon: <User size={19} />,          label: 'Profile' },
   { id: 'settings',   icon: <Settings size={19} />,      label: 'Settings' },
 ];
+
+const MOBILE_NAV: ActiveSection[] = ['chats', 'calls', 'friends', 'add-friend', 'groups', 'settings'];
 
 interface SidebarProps {
   compact?: boolean;
@@ -47,28 +50,26 @@ export default function Sidebar({ compact = false, onOpenAdmin }: SidebarProps) 
   }
 
   if (compact) {
-    // Crisp mobile bottom navigation bar
+    const mobileItems = NAV.filter((n) => MOBILE_NAV.includes(n.id));
     return (
       <div
         className="flex items-center justify-around px-1 pt-1.5 glass-bar border-t border-glass flex-shrink-0"
         style={{ paddingBottom: 'max(0.45rem, env(safe-area-inset-bottom))' }}
       >
-        {NAV.map(({ id, icon, label }) => {
+        {mobileItems.map(({ id, icon, label }) => {
           const badge = getBadge(id);
           const isActive = activeSection === id;
           return (
             <button
               key={id}
               onClick={() => handleNav(id)}
-              className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors ${
-                isActive
-                  ? 'text-white bg-white/10'
-                  : 'text-white/45 active:bg-white/5'
+              className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 rounded-xl transition-colors ${
+                isActive ? 'text-white bg-white/10' : 'text-white/45 active:bg-white/5'
               }`}
             >
               {icon}
               {badge > 0 && (
-                <span className="absolute top-0.5 right-[22%] min-w-[16px] h-4 px-1 rounded-full text-[9px] font-bold text-white flex items-center justify-center bg-brand-500">
+                <span className="absolute top-0.5 right-[18%] min-w-[16px] h-4 px-1 rounded-full text-[9px] font-bold text-white flex items-center justify-center bg-brand-500">
                   {badge > 99 ? '99+' : badge}
                 </span>
               )}

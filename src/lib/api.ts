@@ -91,11 +91,10 @@ export const authApi = {
 
 // --- Users ---
 export const usersApi = {
-  search: (username: string) => api.get(`/users/search?userId=${encodeURIComponent(username)}`),
-  updateProfile: (data: FormData) =>
-    api.patch('/users/profile', data, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    }),
+  search: (username: string) => api.get(`/users/search?username=${encodeURIComponent(username)}`),
+  searchMany: (q: string) => api.get(`/users/search?q=${encodeURIComponent(q)}&multi=1`),
+  updateProfile: (data: { name?: string; username?: string; bio?: string; avatar?: string }) =>
+    api.patch('/users/profile', data),
   updateProfileJson: (data: { name?: string; username?: string; bio?: string }) =>
     api.patch('/users/profile', data),
   deleteAccount: (data: { password?: string; confirm?: string }) =>
@@ -104,8 +103,8 @@ export const usersApi = {
 
 // --- Friends ---
 export const friendsApi = {
-  sendRequest: (toUserId: string) =>
-    api.post('/friends/request', { toUserId }),
+  sendRequest: (username: string) =>
+    api.post('/friends/request', { toUserId: username }),
   getRequests: () => api.get('/friends/requests'),
   respondRequest: (requestId: string, action: 'accept' | 'reject') =>
     api.patch(`/friends/request/${requestId}`, { action }),
@@ -116,6 +115,14 @@ export const friendsApi = {
     api.post('/friends/block', { userId }),
 };
 
+export interface UploadMessagePayload {
+  content?: string;
+  replyTo?: string;
+  file?: string;
+  fileName?: string;
+  fileType?: string;
+}
+
 // --- Conversations ---
 export const conversationsApi = {
   getAll: () => api.get('/conversations'),
@@ -123,10 +130,8 @@ export const conversationsApi = {
     api.post('/conversations', { friendId }),
   getMessages: (convId: string, page = 1) =>
     api.get(`/conversations/${convId}/messages?page=${page}`),
-  sendMessage: (convId: string, data: FormData | { content: string; replyTo?: string }) =>
-    api.post(`/conversations/${convId}/messages`, data,
-      data instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : {}
-    ),
+  sendMessage: (convId: string, data: UploadMessagePayload) =>
+    api.post(`/conversations/${convId}/messages`, data, { timeout: 30000 }),
   editMessage: (convId: string, msgId: string, content: string) =>
     api.patch(`/conversations/${convId}/messages/${msgId}`, { content }),
   deleteMessage: (convId: string, msgId: string) =>
@@ -143,6 +148,14 @@ export const conversationsApi = {
 export const callsApi = {
   signal: (data: { toUserId: string; type: string; payload?: unknown; convId?: string; callType?: 'voice' | 'video' }) =>
     api.post('/calls/signal', data),
+  getLogs: () => api.get('/calls'),
+  saveLog: (data: {
+    peerId: string;
+    convId?: string | null;
+    callType: 'voice' | 'video';
+    status: 'completed' | 'missed' | 'declined' | 'busy' | 'no-answer' | 'cancelled';
+    duration: number;
+  }) => api.post('/calls', data),
 };
 
 // --- Groups ---
@@ -152,10 +165,8 @@ export const groupsApi = {
   getAll: () => api.get('/groups'),
   getMessages: (groupId: string, page = 1) =>
     api.get(`/groups/${groupId}/messages?page=${page}`),
-  sendMessage: (groupId: string, data: FormData | { content: string; replyTo?: string }) =>
-    api.post(`/groups/${groupId}/messages`, data,
-      data instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : {}
-    ),
+  sendMessage: (groupId: string, data: UploadMessagePayload) =>
+    api.post(`/groups/${groupId}/messages`, data, { timeout: 30000 }),
   editMessage: (groupId: string, msgId: string, content: string) =>
     api.patch(`/groups/${groupId}/messages/${msgId}`, { content }),
   deleteMessage: (groupId: string, msgId: string) =>

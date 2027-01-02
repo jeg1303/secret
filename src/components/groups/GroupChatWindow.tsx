@@ -5,7 +5,8 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../../store/useAppStore';
-import { groupsApi, friendsApi } from '../../lib/api';
+import { groupsApi, friendsApi, getErrorMessage } from '../../lib/api';
+import { prepareFileForUpload } from '../../lib/fileUpload';
 import { getPusher } from '../../lib/pusher';
 import Avatar from '../layout/Avatar';
 import Modal from '../layout/Modal';
@@ -112,18 +113,22 @@ export default function GroupChatWindow() {
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file || !activeGroupId) return;
-    const fd = new FormData();
-    fd.append('file', file);
     setSending(true);
     try {
-      const r = await groupsApi.sendMessage(activeGroupId, fd);
+      const prepared = await prepareFileForUpload(file);
+      const r = await groupsApi.sendMessage(activeGroupId, {
+        file: prepared.file,
+        fileName: prepared.fileName,
+        fileType: prepared.fileType,
+      });
       shouldScrollRef.current = true;
       setMessages((prev) => {
         if (prev.some((m) => m._id === r.data._id)) return prev;
         return [...prev, r.data];
       });
-    } catch {
-      toast.error('Upload failed');
+      toast.success(prepared.isImage ? 'Photo sent!' : 'File sent!');
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Upload failed'));
     } finally {
       setSending(false);
       e.target.value = '';
