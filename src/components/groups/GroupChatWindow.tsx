@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, Paperclip, Send, Reply, Edit2, Trash2, X, Users, LogOut, UserPlus,
   ChevronDown, Image as ImageIcon, FileText, Download, BarChart3, Info, Pin, Star, Mic,
-  CalendarCheck, Gamepad2, PenTool,
+  CalendarCheck, Gamepad2, PenTool, Smile,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
@@ -49,6 +49,9 @@ export default function GroupChatWindow() {
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
+  const [reactionPickerFor, setReactionPickerFor] = useState<string | null>(null);
+  const lastTapRef = useRef<{ id: string; t: number }>({ id: '', t: 0 });
+  const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎉'];
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const listRef        = useRef<HTMLDivElement>(null);
   const inputRef       = useRef<HTMLTextAreaElement>(null);
@@ -102,7 +105,9 @@ export default function GroupChatWindow() {
       });
     });
     channel.bind('message-updated', (msg: Message) => {
-      setMessages((prev) => prev.map((m) => (m._id === msg._id ? msg : m)));
+      setMessages((prev) =>
+        prev.map((m) => (m._id === msg._id ? { ...m, ...msg, replyTo: msg.replyTo ?? m.replyTo } : m))
+      );
     });
     channel.bind('typing', ({ userId, name }: { userId: string; name: string }) => {
       if (userId === user._id) return;
@@ -202,6 +207,40 @@ export default function GroupChatWindow() {
       toast.success(msg ? 'Message pinned!' : 'Unpinned');
     } catch {
       toast.error('Could not update pin');
+    }
+  }
+
+  async function handleReact(msgId: string, emoji: string) {
+    if (!activeGroupId || !user) return;
+    setReactionPickerFor(null);
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m._id !== msgId) return m;
+        const curr = Array.isArray(m.reactions) ? [...m.reactions] : [];
+        const i = curr.findIndex((r) => r.emoji === emoji && r.userId === user._id);
+        if (i >= 0) curr.splice(i, 1);
+        else curr.push({ emoji, userId: user._id });
+        return { ...m, reactions: curr };
+      })
+    );
+    try {
+      const r = await groupsApi.reactMessage(activeGroupId, msgId, emoji);
+      setMessages((prev) =>
+        prev.map((m) => (m._id === msgId ? { ...m, ...r.data, replyTo: r.data.replyTo ?? m.replyTo } : m))
+      );
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Could not save reaction'));
+    }
+  }
+
+  function handleBubbleDoubleTap(msg: Message) {
+    const now = Date.now();
+    if (lastTapRef.current.id === msg._id && now - lastTapRef.current.t < 290) {
+      navigator.vibrate?.(12);
+      handleReact(msg._id, '❤️');
+      lastTapRef.current = { id: '', t: 0 };
+    } else {
+      lastTapRef.current = { id: msg._id, t: now };
     }
   }
 
@@ -411,11 +450,14 @@ export default function GroupChatWindow() {
                       {senderName}
                     </button>
                   )}
-                  <div className={
-                    msg.type === 'file' && isAudioFile(msg.fileName) && !msg.deleted
-                      ? ''
-                      : `${isOwn ? 'message-bubble-out' : 'message-bubble-in'} ${msg.type === 'image' && !msg.deleted ? 'p-1.5' : ''}`
-                  }>
+                  <div
+                    onClick={() => handleBubbleDoubleTap(msg)}
+                    className={
+                      msg.type === 'file' && isAudioFile(msg.fileName) && !msg.deleted
+                        ? ''
+                        : `${isOwn ? 'message-bubble-out' : 'message-bubble-in'} ${msg.type === 'image' && !msg.deleted ? 'p-1.5' : ''}`
+                    }
+                  >
                     {msg.deleted ? (
                       <span className="italic opacity-60 text-xs">Message deleted</span>
                     ) : msg.type === 'image' ? (
@@ -454,6 +496,24 @@ export default function GroupChatWindow() {
                     )}
                     {msg.edited && !msg.deleted && <span className="text-[10px] opacity-60 ml-1">(edited)</span>}
                   </div>
+                  {Array.isArray(msg.reactions) && msg.reactions.length > 0 && (
+                    <div className="flex gap-1 mt-1 flex-wrap">
+                      {Object.entries(
+                        msg.reactions.reduce<Record<string, number>>((acc, r) => {
+                          acc[r.emoji] = (acc[r.emoji] ?? 0) + 1;
+                          return acc;
+                        }, {})
+                      ).map(([emoji, count]) => (
+                        <button
+                          key={emoji}
+                          onClick={() => handleReact(msg._id, emoji)}
+                          className="text-xs rounded-full px-2 py-0.5 bg-white/[0.08] border border-white/10 text-white/90"
+                        >
+                          {emoji} {count > 1 ? count : ''}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <div className="flex items-center gap-1 mt-0.5">
                     <span className="text-[10px] text-surface-400">{formatMessageTime(msg.createdAt)}</span>
                   </div>
@@ -463,6 +523,11 @@ export default function GroupChatWindow() {
                         title="Reply"
                         className="p-1 rounded-lg bg-white/[0.06] text-white/55 hover:text-white">
                         <Reply size={12} />
+                      </button>
+                      <button onClick={() => setReactionPickerFor(reactionPickerFor === msg._id ? null : msg._id)}
+                        title="React"
+                        className="p-1 rounded-lg bg-white/[0.06] text-white/55 hover:text-white">
+                        <Smile size={12} />
                       </button>
                       <button onClick={() => handleStar(msg._id)}
                         title="Star"
@@ -486,6 +551,15 @@ export default function GroupChatWindow() {
                           </button>
                         </>
                       )}
+                    </div>
+                  )}
+                  {reactionPickerFor === msg._id && (
+                    <div className="flex gap-1.5 mt-1 p-2 card">
+                      {EMOJIS.map((em) => (
+                        <button key={em} onClick={() => handleReact(msg._id, em)} className="text-lg hover:scale-125 transition-transform">
+                          {em}
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>

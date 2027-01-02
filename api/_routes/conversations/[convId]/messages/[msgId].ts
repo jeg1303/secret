@@ -67,6 +67,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 }
 
 function formatMessage(m: Record<string, unknown>) {
+  let reactions: any[] = [];
+  if (Array.isArray(m.reactions)) reactions = m.reactions;
+  else if (typeof m.reactions === 'string') {
+    try { const p = JSON.parse(m.reactions); if (Array.isArray(p)) reactions = p; } catch {}
+  }
   return {
     _id:       m.id,
     conversationId: m.conversation_id,
@@ -75,11 +80,11 @@ function formatMessage(m: Record<string, unknown>) {
     type:      m.type,
     fileUrl:   m.file_url,
     fileName:  m.file_name,
-    replyTo:   m.reply_to_id ?? null,
-    reactions: m.reactions ?? [],
+    reactions: reactions.map((r: any) => ({ emoji: String(r.emoji), userId: String(r.userId || r.user_id || '') })),
     status:    m.status,
-    edited:    m.edited,
-    deleted:   m.deleted,
+    edited:    Boolean(m.edited),
+    deleted:   Boolean(m.deleted),
+    isViewOnce: Boolean(m.is_view_once),
     createdAt: m.created_at,
     updatedAt: m.updated_at,
   };

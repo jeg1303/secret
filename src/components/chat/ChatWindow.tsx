@@ -79,6 +79,7 @@ export default function ChatWindow() {
   const [translations, setTranslations] = useState<Record<string, string>>({});
   const swipeStartRef = useRef<number | null>(null);
   const lastTapRef = useRef<{ id: string; t: number }>({ id: '', t: 0 });
+  const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -145,7 +146,9 @@ export default function ChatWindow() {
     });
 
     channel.bind('message-updated', (msg: Message) => {
-      setMessages((prev) => prev.map((m) => (m._id === msg._id ? msg : m)));
+      setMessages((prev) =>
+        prev.map((m) => (m._id === msg._id ? { ...m, ...msg, replyTo: msg.replyTo ?? m.replyTo } : m))
+      );
     });
 
     channel.bind('typing', ({ userId, name }: { userId: string; name: string }) => {
@@ -478,12 +481,27 @@ export default function ChatWindow() {
   }
 
   async function handleReact(msgId: string, emoji: string) {
-    if (!activeConvId) return;
+    if (!activeConvId || !user) return;
+    setReactionPickerFor(null);
+    // Optimistic instant toggle so reactions feel silky on iPhone!
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m._id !== msgId) return m;
+        const curr = Array.isArray(m.reactions) ? [...m.reactions] : [];
+        const i = curr.findIndex((r) => r.emoji === emoji && r.userId === user._id);
+        if (i >= 0) curr.splice(i, 1);
+        else curr.push({ emoji, userId: user._id });
+        return { ...m, reactions: curr };
+      })
+    );
     try {
       const r = await conversationsApi.reactMessage(activeConvId, msgId, emoji);
-      setMessages((prev) => prev.map((m) => (m._id === msgId ? r.data : m)));
-    } catch {}
-    setReactionPickerFor(null);
+      setMessages((prev) =>
+        prev.map((m) => (m._id === msgId ? { ...m, ...r.data, replyTo: r.data.replyTo ?? m.replyTo } : m))
+      );
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Could not save reaction'));
+    }
   }
 
   function startCall(type: 'voice' | 'video') {
@@ -819,8 +837,27 @@ export default function ChatWindow() {
                       }
                       onContextMenu={(e) => openContextMenu(e, msg)}
                       onClick={() => handleBubbleDoubleTap(msg)}
-                      onTouchStart={(e) => { swipeStartRef.current = e.touches[0].clientX; }}
+                      onTouchStart={(e) => {
+                        swipeStartRef.current = e.touches[0].clientX;
+                        if (longPressRef.current) clearTimeout(longPressRef.current);
+                        if (!msg.deleted) {
+                          longPressRef.current = setTimeout(() => {
+                            navigator.vibrate?.(15);
+                            setContextMenu({ msg, x: 0, y: 0 });
+                          }, 480);
+                        }
+                      }}
+                      onTouchMove={() => {
+                        if (longPressRef.current) {
+                          clearTimeout(longPressRef.current);
+                          longPressRef.current = null;
+                        }
+                      }}
                       onTouchEnd={(e) => {
+                        if (longPressRef.current) {
+                          clearTimeout(longPressRef.current);
+                          longPressRef.current = null;
+                        }
                         if (swipeStartRef.current === null) return;
                         const dx = e.changedTouches[0].clientX - swipeStartRef.current;
                         swipeStartRef.current = null;
@@ -1186,10 +1223,29 @@ export default function ChatWindow() {
         </div>
       )}
 
-      {/* iOS Bottom Sheet Action Menu (replaces plain popup) */}
+      {/* iOS Bottom Sheet Action Menu (with quick emoji reaction bar!) */}
       <GlassSheet open={Boolean(contextMenu)} onClose={() => setContextMenu(null)} title="Message Actions">
         {contextMenu && (
-          <div className="p-3 grid grid-cols-2 gap-2">
+          <div className="p-3 space-y-3">
+            {/* Emoji Reactions Row */}
+            <div className="flex items-center justify-between gap-1 px-2 py-2 rounded-2xl bg-white/[0.06] border border-white/10">
+              {EMOJIS.map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  onClick={() => {
+                    navigator.vibrate?.(10);
+                    handleReact(contextMenu.msg._id, em);
+                    setContextMenu(null);
+                  }}
+                  className="text-2xl hover:scale-125 active:scale-90 transition-transform flex-1 text-center"
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
             <button onClick={() => { setReplyTo(contextMenu.msg); setContextMenu(null); inputRef.current?.focus(); }}
               className="glass-tile rounded-2xl p-3 text-xs font-semibold text-white flex items-center gap-2">
               <Reply size={15} className="text-brand-400" /> Reply
@@ -1226,6 +1282,7 @@ export default function ChatWindow() {
                 </button>
               </>
             )}
+            </div>
           </div>
         )}
       </GlassSheet>
